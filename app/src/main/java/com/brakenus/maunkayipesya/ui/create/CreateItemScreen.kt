@@ -1,0 +1,742 @@
+package com.brakenus.maunkayipesya.ui.create
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Apartment
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.brakenus.maunkayipesya.model.ItemStatus
+import com.brakenus.maunkayipesya.model.LocationScope
+import com.brakenus.maunkayipesya.model.LostItem
+import com.brakenus.maunkayipesya.model.MaunPresets
+import com.brakenus.maunkayipesya.ui.components.StatusBadge
+import com.brakenus.maunkayipesya.ui.components.categoryIcon
+import com.brakenus.maunkayipesya.ui.theme.MaunBackground
+import com.brakenus.maunkayipesya.ui.theme.MaunBorder
+import com.brakenus.maunkayipesya.ui.theme.MaunCrimson
+import com.brakenus.maunkayipesya.ui.theme.MaunRoseSoft
+import com.brakenus.maunkayipesya.ui.theme.MaunTextDark
+import com.brakenus.maunkayipesya.ui.theme.MaunTextMuted
+import com.brakenus.maunkayipesya.ui.theme.StatusSecurityText
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CreateItemScreen(
+    onBack: () -> Unit,
+    onSave: (LostItem) -> Unit
+) {
+    var step by remember { mutableIntStateOf(1) }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var selectedStatus by remember { mutableStateOf(ItemStatus.LOST) }
+    var selectedCategory by remember { mutableStateOf(MaunPresets.categories.first()) }
+    var locationScope by remember { mutableStateOf(LocationScope.ON_CAMPUS) }
+    var locationDetail by remember { mutableStateOf("") }
+    var securityUnit by remember { mutableStateOf("") }
+    var verificationQuestion by remember { mutableStateOf("") }
+    var verificationAnswer by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    Scaffold(
+        containerColor = MaunBackground,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Yeni İlan Oluştur",
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            if (step > 1) {
+                                step -= 1
+                                errorMessage = null
+                            } else {
+                                onBack()
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Geri",
+                            tint = Color.White
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaunCrimson)
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            StepIndicatorBar(currentStep = step)
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when (step) {
+                    1 -> {
+                        SectionLabel("İlan Türü")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StatusOptionButton(
+                                label = "Kayıp",
+                                icon = Icons.Rounded.Search,
+                                selected = selectedStatus == ItemStatus.LOST,
+                                onClick = { selectedStatus = ItemStatus.LOST },
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatusOptionButton(
+                                label = "Bulundu",
+                                icon = Icons.Rounded.Check,
+                                selected = selectedStatus == ItemStatus.FOUND,
+                                onClick = { selectedStatus = ItemStatus.FOUND },
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatusOptionButton(
+                                label = "Danışmada",
+                                icon = Icons.Rounded.Security,
+                                selected = selectedStatus == ItemStatus.AT_SECURITY,
+                                onClick = { selectedStatus = ItemStatus.AT_SECURITY },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        SectionLabel("Eşya Başlığı *")
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = {
+                                title = it
+                                errorMessage = null
+                            },
+                            placeholder = { Text("Örn: Siyah Deri Cüzdan") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        SectionLabel("Kategori")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MaunPresets.categories.forEach { category ->
+                                CategoryTile(
+                                    label = category,
+                                    icon = categoryIcon(category),
+                                    selected = selectedCategory == category,
+                                    onClick = { selectedCategory = category }
+                                )
+                            }
+                        }
+
+                        SectionLabel("Konum")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            LocationToggleCard(
+                                label = "Kampüs İçi",
+                                icon = Icons.Rounded.Apartment,
+                                selected = locationScope == LocationScope.ON_CAMPUS,
+                                onClick = { locationScope = LocationScope.ON_CAMPUS },
+                                modifier = Modifier.weight(1f)
+                            )
+                            LocationToggleCard(
+                                label = "Kampüs Dışı",
+                                icon = Icons.Rounded.LocationOn,
+                                selected = locationScope == LocationScope.OFF_CAMPUS,
+                                onClick = { locationScope = LocationScope.OFF_CAMPUS },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        if (locationScope == LocationScope.ON_CAMPUS) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                MaunPresets.campusLocations.forEach { building ->
+                                    val isPicked = locationDetail == building
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .clickable {
+                                                locationDetail = building
+                                                errorMessage = null
+                                            },
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (isPicked) MaunRoseSoft else Color.White,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isPicked) MaunCrimson else MaunBorder
+                                        )
+                                    ) {
+                                        Text(
+                                            text = building,
+                                            fontSize = 12.sp,
+                                            color = if (isPicked) MaunCrimson else MaunTextDark,
+                                            fontWeight = if (isPicked) FontWeight.SemiBold else FontWeight.Normal,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        SectionLabel("Bina / Konum Detayı *")
+                        OutlinedTextField(
+                            value = locationDetail,
+                            onValueChange = {
+                                locationDetail = it
+                                errorMessage = null
+                            },
+                            placeholder = {
+                                Text(
+                                    if (locationScope == LocationScope.ON_CAMPUS) {
+                                        "Örn: Merkezi Kütüphane, 2. Kat"
+                                    } else {
+                                        "Örn: Kampüs Yolu Dolmuş Durağı"
+                                    }
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        SectionLabel("Kısa Açıklama (Opsiyonel)")
+                        OutlinedTextField(
+                            value = description,
+                            onValueChange = { description = it },
+                            placeholder = { Text("Eşya hakkında kısa bilgi ekleyin...") },
+                            minLines = 2,
+                            maxLines = 4,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    2 -> {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VerifiedUser,
+                                        contentDescription = null,
+                                        tint = StatusSecurityText
+                                    )
+                                    Text(
+                                        text = "Güvenli Sahiplik Doğrulaması",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaunTextDark
+                                    )
+                                }
+
+                                Text(
+                                    text = "Telefon numaranızı herkese açık paylaşmadan eşyanın gerçek sahibini doğrulamak için bir soru ve gizli cevap belirleyin.",
+                                    fontSize = 13.sp,
+                                    color = MaunTextMuted,
+                                    lineHeight = 19.sp
+                                )
+
+                                if (selectedStatus == ItemStatus.AT_SECURITY) {
+                                    OutlinedTextField(
+                                        value = securityUnit,
+                                        onValueChange = { securityUnit = it },
+                                        label = { Text("Teslim Edilen Güvenlik / Danışma Birimi") },
+                                        placeholder = { Text("Örn: Merkezi Kütüphane Danışma") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+
+                                OutlinedTextField(
+                                    value = verificationQuestion,
+                                    onValueChange = {
+                                        verificationQuestion = it
+                                        errorMessage = null
+                                    },
+                                    label = { Text("Doğrulama Sorusu *") },
+                                    placeholder = { Text("Örn: Cüzdanın içindeki kartın rengi nedir?") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                OutlinedTextField(
+                                    value = verificationAnswer,
+                                    onValueChange = {
+                                        verificationAnswer = it
+                                        errorMessage = null
+                                    },
+                                    label = { Text("Gizli Doğrulama Cevabı *") },
+                                    placeholder = { Text("İlan detayında gizli tutulur") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+
+                    3 -> {
+                        Text(
+                            text = "İlan Önizlemesi",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaunTextDark
+                        )
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = title.trim(),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaunTextDark
+                                    )
+                                    StatusBadge(status = selectedStatus)
+                                }
+
+                                SummaryRow("Kategori", selectedCategory)
+                                SummaryRow("Konum", "${locationScope.label} • ${locationDetail.trim()}")
+                                if (selectedStatus == ItemStatus.AT_SECURITY && securityUnit.isNotBlank()) {
+                                    SummaryRow("Danışma Birimi", securityUnit.trim())
+                                }
+                                if (description.isNotBlank()) {
+                                    SummaryRow("Açıklama", description.trim())
+                                }
+                                HorizontalDivider(color = MaunBorder)
+                                SummaryRow("Doğrulama Sorusu", verificationQuestion.trim())
+                                SummaryRow("Gizli Cevap", "•••••••• (Korunuyor)")
+                            }
+                        }
+                    }
+                }
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage!!,
+                        color = MaunCrimson,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (step > 1) {
+                        OutlinedButton(
+                            onClick = {
+                                step -= 1
+                                errorMessage = null
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaunCrimson)
+                        ) {
+                            Text("Geri", color = MaunCrimson, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            when (step) {
+                                1 -> {
+                                    when {
+                                        title.trim().isEmpty() ->
+                                            errorMessage = "Lütfen eşya başlığını girin."
+                                        locationDetail.trim().isEmpty() ->
+                                            errorMessage = "Lütfen bina veya konum detayını girin."
+                                        else -> {
+                                            errorMessage = null
+                                            step = 2
+                                        }
+                                    }
+                                }
+
+                                2 -> {
+                                    when {
+                                        verificationQuestion.trim().isEmpty() ->
+                                            errorMessage = "Lütfen bir doğrulama sorusu yazın."
+                                        verificationAnswer.trim().isEmpty() ->
+                                            errorMessage = "Lütfen doğrulama sorusunun gizli cevabını yazın."
+                                        else -> {
+                                            errorMessage = null
+                                            step = 3
+                                        }
+                                    }
+                                }
+
+                                3 -> {
+                                    val formatter = SimpleDateFormat(
+                                        "dd.MM.yyyy, HH:mm",
+                                        Locale.forLanguageTag("tr-TR")
+                                    )
+                                    val newItem = LostItem(
+                                        id = UUID.randomUUID().toString(),
+                                        title = title.trim(),
+                                        description = description.trim(),
+                                        category = selectedCategory,
+                                        locationScope = locationScope,
+                                        locationDetail = locationDetail.trim(),
+                                        status = selectedStatus,
+                                        verificationQuestion = verificationQuestion.trim(),
+                                        verificationAnswer = verificationAnswer.trim(),
+                                        securityUnit = if (selectedStatus == ItemStatus.AT_SECURITY) {
+                                            securityUnit.trim()
+                                        } else {
+                                            ""
+                                        },
+                                        createdAt = formatter.format(Date())
+                                    )
+                                    onSave(newItem)
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(if (step > 1) 1.6f else 1f)
+                            .height(52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
+                    ) {
+                        Text(
+                            text = if (step < 3) "Devam Et" else "İlanı Yayınla",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = if (step < 3) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepIndicatorBar(currentStep: Int) {
+    Surface(
+        color = Color.White,
+        shadowElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            StepDot(number = 1, label = "Bilgiler", active = currentStep >= 1, done = currentStep > 1)
+            HorizontalDivider(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp),
+                color = if (currentStep > 1) MaunCrimson else MaunBorder
+            )
+            StepDot(number = 2, label = "Doğrulama", active = currentStep >= 2, done = currentStep > 2)
+            HorizontalDivider(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp),
+                color = if (currentStep > 2) MaunCrimson else MaunBorder
+            )
+            StepDot(number = 3, label = "Yayınla", active = currentStep >= 3, done = false)
+        }
+    }
+}
+
+@Composable
+private fun StepDot(number: Int, label: String, active: Boolean, done: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(if (active) MaunCrimson else Color(0xFFE5E7EB)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (done) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp)
+                )
+            } else {
+                Text(
+                    text = number.toString(),
+                    color = if (active) Color.White else MaunTextMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) MaunTextDark else MaunTextMuted
+        )
+    }
+}
+
+@Composable
+private fun StatusOptionButton(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaunCrimson else Color.White,
+        border = if (selected) null else BorderStroke(1.dp, MaunBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) Color.White else MaunTextDark,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) Color.White else MaunTextDark,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryTile(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .width(82.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaunRoseSoft else Color.White,
+        border = BorderStroke(1.dp, if (selected) MaunCrimson else MaunBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) MaunCrimson else MaunTextMuted,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaunCrimson else MaunTextDark,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun LocationToggleCard(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaunRoseSoft else Color.White,
+        border = BorderStroke(1.2.dp, if (selected) MaunCrimson else MaunBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) MaunCrimson else MaunTextMuted,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaunCrimson else MaunTextDark
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        color = MaunTextDark
+    )
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(text = label, fontSize = 11.sp, color = MaunTextMuted, fontWeight = FontWeight.Medium)
+        Text(text = value, fontSize = 14.sp, color = MaunTextDark, fontWeight = FontWeight.Medium)
+    }
+}

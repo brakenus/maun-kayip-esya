@@ -5,24 +5,42 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val MaunNavy = Color(0xFF1B365D)
-val MaunBlue = Color(0xFF2563EB)
-val MaunTeal = Color(0xFF0D9488)
-val MaunBackground = Color(0xFFF8FAFC)
+// Kırmızı-Beyaz Kurumsal MAUN Renk Paleti
+val MaunCrimson = Color(0xFF9E1329)
+val MaunCrimsonDark = Color(0xFF6B0A1B)
+val MaunCrimsonLight = Color(0xFFD63348)
+val MaunRoseSoft = Color(0xFFFCE8EB)
+
+val MaunBackground = Color(0xFFF6F7F9)
 val MaunSurface = Color(0xFFFFFFFF)
-val MaunTextDark = Color(0xFF0F172A)
+val MaunBorder = Color(0xFFE5E7EB)
+val MaunTextDark = Color(0xFF161B26)
 val MaunTextMuted = Color(0xFF64748B)
 
+// Durum Rozeti Renkleri
+val StatusLostBg = Color(0xFFFEE2E2)
+val StatusLostText = Color(0xFFB91C1C)
+
+val StatusFoundBg = Color(0xFFDBEAFE)
+val StatusFoundText = Color(0xFF1D4ED8)
+
+val StatusSecurityBg = Color(0xFFDCFCE7)
+val StatusSecurityText = Color(0xFF15803D)
+
+val StatusDeliveredBg = Color(0xFFD1FAE5)
+val StatusDeliveredText = Color(0xFF047857)
+
 private val LightColors = lightColorScheme(
-    primary = MaunNavy,
-    secondary = MaunTeal,
-    tertiary = MaunBlue,
+    primary = MaunCrimson,
+    secondary = MaunCrimsonLight,
+    tertiary = StatusFoundText,
     background = MaunBackground,
     surface = MaunSurface,
     onPrimary = Color.White,
     onSecondary = Color.White,
     onBackground = MaunTextDark,
-    onSurface = MaunTextDark
+    onSurface = MaunTextDark,
+    outline = MaunBorder
 )
 
 @Composable
