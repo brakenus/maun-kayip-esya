@@ -19,12 +19,6 @@ Muş Alparslan Üniversitesi (MAUN) kampüsünde öğrenciler ve personel; öğr
 - **Güvenli Sahiplik Doğrulaması:** Bulunan eşyayı talep eden kişi, ilanı açanın belirlediği doğrulama sorusunu (örn. *"Cüzdanın içindeki kartın rengi nedir?"*) yanıtlayarak eşleşir; kişisel telefon numarası herkese açık paylaşılmaz.
 - **Güvenlik Birimine Teslim Takibi:** Eşya bir fakülte danışmasına veya güvenliğe bırakıldıysa hangi birimde olduğu net şekilde görünür.
 
-## Kişisel Teknik Kısıt
-
-> **Durum:** Eğitmenden kişisel teknik kısıt ataması beklenmektedir (Hafta 1–2 teslimi öncesinde güncellenecektir).
->
-> Kısıt atandığında bu bölüm, ilgili teknik kısıtın (örn. kamera entegrasyonu, offline çalışma veya konum/sensör kullanımı) uygulama mimarisinde nasıl kullanıldığını açıklayacak şekilde güncellenecektir.
-
 ## Proje Dokümantasyonu
 
 - [AI Günlüğü](docs/ai-gunlugu.md)
