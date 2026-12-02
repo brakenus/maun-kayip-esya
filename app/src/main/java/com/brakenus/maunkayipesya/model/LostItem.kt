@@ -19,15 +19,44 @@ enum class LocationScope(val label: String) {
 }
 
 /**
+ * MAUN kampüsü için yaygın eşya kategorileri ve bina önerileri.
+ */
+object MaunPresets {
+    val categories = listOf(
+        "Kimlik / Kart",
+        "Elektronik",
+        "Cüzdan / Çanta",
+        "Ders Notu / Kitap",
+        "Anahtar",
+        "Giyim / Aksesuar",
+        "Diğer"
+    )
+
+    val campusLocations = listOf(
+        "Merkezi Kütüphane",
+        "Öğrenci Yemekhanesi",
+        "Mühendislik-Mimarlık Fak.",
+        "Eğitim Fakültesi",
+        "Fen-Edebiyat Fakültesi",
+        "İİBF",
+        "Spor Salonu",
+        "Rektörlük / Ana Giriş"
+    )
+}
+
+/**
  * Uygulamadaki temel kayıp/bulunan eşya veri modeli.
  */
 data class LostItem(
     val id: String,
     val title: String,
+    val description: String = "",
     val category: String,
     val locationScope: LocationScope,
     val locationDetail: String,
     val status: ItemStatus,
     val verificationQuestion: String,
+    val verificationAnswer: String = "",
+    val securityUnit: String = "",
     val createdAt: String
 )
