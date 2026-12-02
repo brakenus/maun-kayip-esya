@@ -19,11 +19,8 @@ Muş Alparslan Üniversitesi (MAUN) kampüsünde öğrenciler ve personel; öğr
 - **Güvenli Sahiplik Doğrulaması:** Bulunan eşyayı talep eden kişi, ilanı açanın belirlediği doğrulama sorusunu (örn. *"Cüzdanın içindeki kartın rengi nedir?"*) yanıtlayarak eşleşir; kişisel telefon numarası herkese açık paylaşılmaz.
 - **Güvenlik Birimine Teslim Takibi:** Eşya bir fakülte danışmasına veya güvenliğe bırakıldıysa hangi birimde olduğu net şekilde görünür.
 
-## Proje Dokümantasyonu
-
-- [AI Günlüğü](docs/ai-gunlugu.md)
-- [Hafta 1 Raporu](docs/hafta-1/rapor-1.md)
-
 ## Kurulum
 
-> Proje kod iskeleti Hafta 2 kapsamında eklenecektir.
+1. Projeyi klonlayın ve Android Studio ile açın.
+2. Debug sürümü derlemek için proje kökünde `.\gradlew.bat assembleDebug` komutunu çalıştırın.
+3. Uygulama gizlilik politikasına [buradan](https://brakenus.github.io/maun-kayip-esya/privacy-policy.html) ulaşabilirsiniz.
