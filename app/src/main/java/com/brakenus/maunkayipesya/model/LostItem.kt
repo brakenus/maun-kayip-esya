@@ -55,6 +55,7 @@ enum class ClaimStatus(val label: String) {
 
 /**
  * Uygulamadaki temel kayıp/bulunan eşya veri modeli.
+ * Güvenlik gereği gizli cevap veritabanında tutulmaz; yalnızca doğrulama sorusu saklanır.
  */
 data class LostItem(
     val id: String,
@@ -65,27 +66,32 @@ data class LostItem(
     val locationDetail: String,
     val status: ItemStatus,
     val verificationQuestion: String,
-    val verificationAnswer: String = "",
     val securityUnit: String = "",
     val createdAt: String,
     val photoPath: String = "",
+    val photoUrl: String = "",
+    val photoStoragePath: String = "",
+    val ownerId: String = "",
     val ownerEmail: String = "",
-    val ownerName: String = ""
+    val ownerName: String = "",
+    val pendingSync: Boolean = false
 )
 
 /**
  * Bir kullanıcının ilandaki eşya için gönderdiği sahiplik doğrulama talebi.
+ * İlan sahibi gelen yanıtı okuyup gözle Onayla / Reddet kararı verir.
  */
 data class ItemClaim(
     val id: String,
     val itemId: String,
     val itemTitle: String,
+    val itemOwnerId: String = "",
+    val claimantId: String = "",
     val claimantEmail: String,
     val claimantName: String,
     val claimantRole: String,
     val answerText: String,
     val contactNote: String = "",
-    val isAnswerMatch: Boolean = false,
     val status: ClaimStatus = ClaimStatus.PENDING,
     val createdAt: String
 )

@@ -18,19 +18,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 import java.util.UUID
 
 /**
  * Kamera çekimi ve galeri seçiminden gelen eşya fotoğraflarını EXIF yön düzeltmesi ve
- * boyut optimizasyonu yaparak uygulama içi kalıcı depolamaya kaydeder.
+ * boyut optimizasyonu yaparak yerel depolamaya kaydeder; Supabase Storage'dan çekilen
+ * uzak fotoğrafları ise çevrimdışı görüntülenebilmesi için disk ve bellek önbelleğinde tutar.
  */
 object PhotoStorageManager {
     private const val CAMERA_CACHE_DIR = "camera_captures"
     private const val ITEM_PHOTOS_DIR = "item_photos"
+    private const val REMOTE_CACHE_DIR = "remote_photos"
     private const val MAX_DIMENSION_PX = 1280
     private const val JPEG_QUALITY = 82
+    private const val DOWNLOAD_TIMEOUT_MS = 12_000
 
-    private val bitmapCache = LruCache<String, ImageBitmap>(24)
+    private val bitmapCache = LruCache<String, ImageBitmap>(32)
 
     fun createTempCameraFile(context: Context): Result<Pair<File, Uri>> = runCatching {
         val dir = File(context.cacheDir, CAMERA_CACHE_DIR).apply {
@@ -108,23 +114,79 @@ object PhotoStorageManager {
         }
     }
 
-    fun loadBitmapSync(context: Context, photoPath: String): ImageBitmap? {
-        if (photoPath.isBlank()) return null
-        bitmapCache.get(photoPath)?.let { return it }
-
-        val file = resolvePhotoFile(context, photoPath) ?: return null
-        return runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
-            val opts = BitmapFactory.Options().apply {
-                inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, 1024)
-            }
-            val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
-            bitmap.asImageBitmap().also { img ->
-                bitmapCache.put(photoPath, img)
-            }
-        }.getOrNull()
+    fun loadLocalOrRemoteBitmap(
+        context: Context,
+        photoPath: String,
+        photoUrl: String
+    ): ImageBitmap? {
+        if (photoPath.isNotBlank()) {
+            loadLocalFileBitmap(context, photoPath)?.let { return it }
+        }
+        if (photoUrl.startsWith("http://") || photoUrl.startsWith("https://")) {
+            return loadRemoteBitmapWithDiskCache(context, photoUrl)
+        }
+        return null
     }
+
+    private fun loadLocalFileBitmap(context: Context, photoPath: String): ImageBitmap? {
+        bitmapCache.get(photoPath)?.let { return it }
+        val file = resolvePhotoFile(context, photoPath) ?: return null
+        return decodeFileDownsampled(file)?.also { img ->
+            bitmapCache.put(photoPath, img)
+        }
+    }
+
+    private fun loadRemoteBitmapWithDiskCache(context: Context, photoUrl: String): ImageBitmap? {
+        bitmapCache.get(photoUrl)?.let { return it }
+
+        val cacheDir = File(context.applicationContext.cacheDir, REMOTE_CACHE_DIR).apply {
+            if (!exists()) mkdirs()
+        }
+        val cacheFile = File(cacheDir, "${sha256Short(photoUrl)}.jpg")
+        if (cacheFile.exists() && cacheFile.length() > 0L) {
+            decodeFileDownsampled(cacheFile)?.let { cached ->
+                bitmapCache.put(photoUrl, cached)
+                return cached
+            }
+        }
+
+        // Disk önbelleğinde yoksa Supabase Storage'dan HTTPS ile indirip kalıcı önbelleğe al
+        val downloaded = runCatching {
+            val conn = (URL(photoUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = DOWNLOAD_TIMEOUT_MS
+                readTimeout = DOWNLOAD_TIMEOUT_MS
+            }
+            try {
+                if (conn.responseCode !in 200..299) return@runCatching false
+                val tmp = File(cacheDir, "${cacheFile.name}.tmp")
+                conn.inputStream.use { input ->
+                    FileOutputStream(tmp).use { output -> input.copyTo(output) }
+                }
+                if (!tmp.renameTo(cacheFile)) {
+                    tmp.copyTo(cacheFile, overwrite = true)
+                    tmp.delete()
+                }
+                true
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(false)
+
+        if (!downloaded || !cacheFile.exists()) return null
+        return decodeFileDownsampled(cacheFile)?.also { img ->
+            bitmapCache.put(photoUrl, img)
+        }
+    }
+
+    private fun decodeFileDownsampled(file: File): ImageBitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, 1024)
+        }
+        BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
+    }.getOrNull()
 
     private fun readExifRotationDegrees(context: Context, uri: Uri): Float = runCatching {
         context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -159,17 +221,26 @@ object PhotoStorageManager {
         }
         return inSampleSize
     }
+
+    private fun sha256Short(input: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return bytes.take(12).joinToString("") { "%02x".format(it) }
+    }
 }
 
 @Composable
-fun rememberSavedItemPhoto(photoPath: String): ImageBitmap? {
+fun rememberSavedItemPhoto(photoPath: String, photoUrl: String = ""): ImageBitmap? {
     val context = LocalContext.current.applicationContext
-    val photoState by produceState<ImageBitmap?>(initialValue = null, key1 = photoPath) {
-        value = if (photoPath.isBlank()) {
+    val photoState by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = photoPath,
+        key2 = photoUrl
+    ) {
+        value = if (photoPath.isBlank() && photoUrl.isBlank()) {
             null
         } else {
             withContext(Dispatchers.IO) {
-                PhotoStorageManager.loadBitmapSync(context, photoPath)
+                PhotoStorageManager.loadLocalOrRemoteBitmap(context, photoPath, photoUrl)
             }
         }
     }

@@ -3,196 +3,160 @@ package com.brakenus.maunkayipesya.data
 import android.content.Context
 import com.brakenus.maunkayipesya.model.ClaimStatus
 import com.brakenus.maunkayipesya.model.ItemClaim
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 /**
- * Sahiplik doğrulama talepleri (claims) için veri erişim sözleşmesi.
+ * Supabase `public.claims` tablosu ile senkronize çalışan, çevrimdışı okuma önbellekli
+ * sahiplik talepleri deposu.
  */
-interface ClaimRepository {
-    fun getAllClaims(): List<ItemClaim>
-    fun consumeLastError(): String?
-    fun submitClaim(claim: ItemClaim): Result<List<ItemClaim>>
-    fun updateClaimStatus(
-        claimId: String,
-        newStatus: ClaimStatus,
-        reviewerEmail: String,
-        itemOwnerEmail: String
-    ): Result<List<ItemClaim>>
-
-    fun removeClaimsForItem(itemId: String): Result<List<ItemClaim>>
-}
-
-/**
- * Cihaz içi atomik yazmalı ve bellek önbellekli yerel JSON sahiplik talepleri deposu.
- */
-class LocalJsonClaimRepository(context: Context) : ClaimRepository {
+class CloudSyncClaimRepository(
+    context: Context,
+    private val sessionRepository: UserSessionRepository
+) {
     private val filesDir = context.applicationContext.filesDir
-    private val storageFile = File(filesDir, "maun_item_claims.json")
-    private val tempFile = File(filesDir, "maun_item_claims.json.tmp")
-    private val corruptBackupFile = File(filesDir, "maun_item_claims.corrupt.bak")
+    private val cacheFile = File(filesDir, "maun_cloud_claims_cache.json")
+    private val tempFile = File(filesDir, "maun_cloud_claims_cache.json.tmp")
 
     private var cachedClaims: List<ItemClaim>? = null
-    private var lastErrorMessage: String? = null
 
-    override fun consumeLastError(): String? {
-        val msg = lastErrorMessage
-        lastErrorMessage = null
-        return msg
-    }
-
-    override fun getAllClaims(): List<ItemClaim> {
+    fun getCachedClaims(): List<ItemClaim> {
         cachedClaims?.let { return it }
-
-        if (!storageFile.exists()) {
-            val seed = defaultSampleClaims()
-            saveClaimsAtomic(seed)
-            cachedClaims = seed
-            return seed
+        if (!cacheFile.exists()) {
+            cachedClaims = emptyList()
+            return emptyList()
         }
-
-        val parsed = runCatching {
-            val raw = storageFile.readText(Charsets.UTF_8)
-            val array = JSONArray(raw)
+        return runCatching {
+            val arr = JSONArray(cacheFile.readText(Charsets.UTF_8))
             buildList {
-                for (i in 0 until array.length()) {
-                    add(array.getJSONObject(i).toItemClaim())
+                for (i in 0 until arr.length()) {
+                    add(arr.getJSONObject(i).toCachedClaim())
                 }
             }
-        }
+        }.getOrDefault(emptyList()).also { cachedClaims = it }
+    }
 
-        return parsed.getOrElse {
-            runCatching { storageFile.copyTo(corruptBackupFile, overwrite = true) }
-            lastErrorMessage = "Sahiplik talepleri dosyasında bozulma tespit edildi; yedek alınıp varsayılan kayıtlar yüklendi."
-            val seed = defaultSampleClaims()
-            cachedClaims = seed
-            seed
-        }.also { loaded ->
-            cachedClaims = loaded
+    suspend fun refreshClaims(): Result<List<ItemClaim>> = withContext(Dispatchers.IO) {
+        val fetched = sessionRepository.withValidToken { token ->
+            SupabaseClient.fetchClaims(token)
+        }
+        fetched.onSuccess { list ->
+            saveAtomic(list)
+            cachedClaims = list
         }
     }
 
-    override fun submitClaim(claim: ItemClaim): Result<List<ItemClaim>> {
-        val current = getAllClaims()
-        val hasActiveClaim = current.any { existing ->
-            existing.itemId == claim.itemId &&
-                existing.claimantEmail.equals(claim.claimantEmail, ignoreCase = true) &&
-                (existing.status == ClaimStatus.PENDING || existing.status == ClaimStatus.APPROVED)
+    suspend fun submitClaim(claim: ItemClaim): Result<List<ItemClaim>> = withContext(Dispatchers.IO) {
+        val inserted = sessionRepository.withValidToken { token ->
+            SupabaseClient.insertClaim(token, claim)
         }
-        if (hasActiveClaim) {
-            return Result.failure(
-                IllegalStateException("Bu ilan için zaten aktif bir sahiplik talebiniz bulunuyor.")
-            )
-        }
-
-        val updated = listOf(claim) + current
-        return saveClaimsAtomic(updated).map {
+        inserted.map { saved ->
+            val updated = listOf(saved) + getCachedClaims().filterNot { it.id == saved.id }
+            saveAtomic(updated)
             cachedClaims = updated
-            updated
-        }
-    }
 
-    override fun updateClaimStatus(
-        claimId: String,
-        newStatus: ClaimStatus,
-        reviewerEmail: String,
-        itemOwnerEmail: String
-    ): Result<List<ItemClaim>> {
-        if (itemOwnerEmail.isNotBlank() && !itemOwnerEmail.equals(reviewerEmail, ignoreCase = true)) {
-            return Result.failure(
-                SecurityException("Sahiplik talebini yalnızca ilanın sahibi onaylayabilir veya reddedebilir.")
-            )
-        }
-        val current = getAllClaims()
-        val target = current.firstOrNull { it.id == claimId }
-            ?: return Result.failure(IllegalArgumentException("Güncellenecek talep bulunamadı."))
-
-        val updated = current.map { entry ->
-            when {
-                entry.id == claimId -> entry.copy(status = newStatus)
-                // Aynı ilanda bir talep onaylandığında diğer bekleyen talepler otomatik reddedilir
-                newStatus == ClaimStatus.APPROVED &&
-                    entry.itemId == target.itemId &&
-                    entry.status == ClaimStatus.PENDING -> entry.copy(status = ClaimStatus.REJECTED)
-                else -> entry
+            // İlan sahibine anlık FCM bildirimi tetikle
+            sessionRepository.getAccessToken()?.let { token ->
+                SupabaseClient.triggerPushNotification(
+                    accessToken = token,
+                    event = "new_claim",
+                    claimId = saved.id
+                )
             }
-        }
-
-        return saveClaimsAtomic(updated).map {
-            cachedClaims = updated
             updated
         }
     }
 
-    override fun removeClaimsForItem(itemId: String): Result<List<ItemClaim>> {
-        val current = getAllClaims()
-        val updated = current.filterNot { it.itemId == itemId }
-        if (updated.size == current.size) {
-            return Result.success(current)
+    suspend fun updateClaimStatus(
+        claim: ItemClaim,
+        newStatus: ClaimStatus
+    ): Result<List<ItemClaim>> = withContext(Dispatchers.IO) {
+        val updatedRemote = sessionRepository.withValidToken { token ->
+            SupabaseClient.updateClaimStatus(
+                accessToken = token,
+                claimId = claim.id,
+                itemId = claim.itemId,
+                newStatus = newStatus
+            )
         }
-        return saveClaimsAtomic(updated).map {
-            cachedClaims = updated
-            updated
+        updatedRemote.map {
+            val updatedList = getCachedClaims().map { entry ->
+                when {
+                    entry.id == claim.id -> entry.copy(status = newStatus)
+                    newStatus == ClaimStatus.APPROVED &&
+                        entry.itemId == claim.itemId &&
+                        entry.status == ClaimStatus.PENDING -> entry.copy(status = ClaimStatus.REJECTED)
+                    else -> entry
+                }
+            }
+            saveAtomic(updatedList)
+            cachedClaims = updatedList
+
+            // Talep sahibine Onaylandı / Reddedildi FCM bildirimi tetikle
+            sessionRepository.getAccessToken()?.let { token ->
+                SupabaseClient.triggerPushNotification(
+                    accessToken = token,
+                    event = "claim_status_changed",
+                    claimId = claim.id
+                )
+            }
+            updatedList
         }
     }
 
-    private fun saveClaimsAtomic(claims: List<ItemClaim>): Result<Unit> = runCatching {
-        val array = JSONArray()
-        claims.forEach { array.put(it.toJson()) }
-        tempFile.writeText(array.toString(), Charsets.UTF_8)
-        if (!tempFile.renameTo(storageFile)) {
-            tempFile.copyTo(storageFile, overwrite = true)
-            tempFile.delete()
-        }
-    }.recoverCatching { cause ->
-        runCatching { if (tempFile.exists()) tempFile.delete() }
-        throw IllegalStateException("Sahiplik talebi cihaza kaydedilemedi.", cause)
+    fun removeLocalClaimsForItem(itemId: String): List<ItemClaim> {
+        val updated = getCachedClaims().filterNot { it.itemId == itemId }
+        saveAtomic(updated)
+        cachedClaims = updated
+        return updated
     }
 
-    private fun ItemClaim.toJson(): JSONObject = JSONObject().apply {
+    private fun saveAtomic(list: List<ItemClaim>) {
+        runCatching {
+            val arr = JSONArray()
+            list.forEach { arr.put(it.toCacheJson()) }
+            tempFile.writeText(arr.toString(), Charsets.UTF_8)
+            if (!tempFile.renameTo(cacheFile)) {
+                tempFile.copyTo(cacheFile, overwrite = true)
+                tempFile.delete()
+            }
+        }.onFailure {
+            runCatching { if (tempFile.exists()) tempFile.delete() }
+        }
+    }
+
+    private fun ItemClaim.toCacheJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("itemId", itemId)
         put("itemTitle", itemTitle)
+        put("itemOwnerId", itemOwnerId)
+        put("claimantId", claimantId)
         put("claimantEmail", claimantEmail)
         put("claimantName", claimantName)
         put("claimantRole", claimantRole)
         put("answerText", answerText)
         put("contactNote", contactNote)
-        put("isAnswerMatch", isAnswerMatch)
         put("status", status.name)
         put("createdAt", createdAt)
     }
 
-    private fun JSONObject.toItemClaim(): ItemClaim = ItemClaim(
+    private fun JSONObject.toCachedClaim(): ItemClaim = ItemClaim(
         id = optString("id"),
         itemId = optString("itemId"),
-        itemTitle = optString("itemTitle"),
-        claimantEmail = optString("claimantEmail"),
+        itemTitle = optString("itemTitle", ""),
+        itemOwnerId = optString("itemOwnerId", ""),
+        claimantId = optString("claimantId", ""),
+        claimantEmail = optString("claimantEmail", ""),
         claimantName = optString("claimantName", "MAUN Kullanıcısı"),
         claimantRole = optString("claimantRole", "MAUN Öğrencisi"),
-        answerText = optString("answerText"),
+        answerText = optString("answerText", ""),
         contactNote = optString("contactNote", ""),
-        isAnswerMatch = optBoolean("isAnswerMatch", false),
         status = runCatching {
             ClaimStatus.valueOf(optString("status", ClaimStatus.PENDING.name))
         }.getOrDefault(ClaimStatus.PENDING),
         createdAt = optString("createdAt", "")
     )
 }
-
-fun defaultSampleClaims(): List<ItemClaim> = listOf(
-    ItemClaim(
-        id = "claim-sample-1",
-        itemId = "2",
-        itemTitle = "Beyaz Kablosuz Kulaklık",
-        claimantEmail = "elif.yilmaz@alparslan.edu.tr",
-        claimantName = "Elif Yılmaz",
-        claimantRole = "MAUN Öğrencisi",
-        answerText = "Yıldız",
-        contactNote = "Öğrenci yemekhanesi giriş danışmasından 15:00 gibi teslim alabilirim.",
-        isAnswerMatch = true,
-        status = ClaimStatus.PENDING,
-        createdAt = "Bugün, 13:15"
-    )
-)

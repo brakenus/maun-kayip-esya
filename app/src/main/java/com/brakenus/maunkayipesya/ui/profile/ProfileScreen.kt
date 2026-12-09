@@ -71,10 +71,10 @@ fun ProfileScreen(
     pendingClaimsCount: Int,
     onOpenMyListings: () -> Unit,
     onOpenClaims: () -> Unit,
+    onToggleNotifications: (Boolean) -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var notificationsEnabled by rememberSaveable { mutableStateOf(true) }
     var dialogTitle by rememberSaveable { mutableStateOf<String?>(null) }
     var dialogMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
@@ -267,8 +267,8 @@ fun ProfileScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Switch(
-                        checked = notificationsEnabled,
-                        onCheckedChange = { notificationsEnabled = it },
+                        checked = user.notificationsEnabled,
+                        onCheckedChange = onToggleNotifications,
                         colors = SwitchDefaults.colors(checkedTrackColor = MaunCrimson)
                     )
                 }
@@ -280,7 +280,7 @@ fun ProfileScreen(
                     title = "Doğrulama Bilgilerim",
                     onClick = {
                         dialogTitle = "Güvenli Doğrulama Sistemi"
-                        dialogMessage = "MAUN Kayıp Eşya uygulamasında telefon numaranız herkese açık paylaşılmaz. Sahiplik doğrulaması, ilanı açanın belirlediği gizli soru-cevap mekanizmasıyla yapılır."
+                        dialogMessage = "MAUN Kayıp Eşya uygulamasında telefon numaranız herkese açık paylaşılmaz ve doğrulama cevabı veritabanında tutulmaz. Gelen yanıtları yalnızca ilan sahibi görerek onaylar veya reddeder."
                     }
                 )
                 HorizontalDivider(color = MaunBorder, modifier = Modifier.padding(horizontal = 16.dp))
@@ -299,8 +299,8 @@ fun ProfileScreen(
                     icon = Icons.Rounded.Info,
                     title = "Hakkında",
                     onClick = {
-                        dialogTitle = "MAUN Kayıp Eşya • v0.3.0"
-                        dialogMessage = "Muş Alparslan Üniversitesi kampüsü için geliştirilen merkezi kayıp ve bulunan eşya takip mobil uygulaması. Kamera destekli fotoğraflı ilan, sahiplik talebi onayı ve çevrimdışı çalışma özelliklerini içerir."
+                        dialogTitle = "MAUN Kayıp Eşya • v0.4.0"
+                        dialogMessage = "Muş Alparslan Üniversitesi kampüsü için Supabase (Auth, PostgreSQL, Storage) ve Firebase Cloud Messaging (FCM) altyapısıyla geliştirilen merkezi kayıp ve bulunan eşya takip uygulaması."
                     }
                 )
             }

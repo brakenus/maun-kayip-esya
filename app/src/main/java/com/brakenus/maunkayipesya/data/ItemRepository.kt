@@ -4,178 +4,345 @@ import android.content.Context
 import com.brakenus.maunkayipesya.model.ItemStatus
 import com.brakenus.maunkayipesya.model.LocationScope
 import com.brakenus.maunkayipesya.model.LostItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/**
- * Veri kaynağı sözleşmesi.
- * İlanları okuma, ekleme, durum güncelleme ve yetki kontrollü silme işlemlerini tanımlar.
- */
-interface ItemRepository {
-    fun getAllItems(): List<LostItem>
-    fun consumeLastError(): String?
-    fun addItem(item: LostItem): Result<List<LostItem>>
-    fun updateStatus(itemId: String, newStatus: ItemStatus): Result<List<LostItem>>
-    fun deleteItem(itemId: String, requesterEmail: String): Result<List<LostItem>>
-}
+data class AddItemOutcome(
+    val items: List<LostItem>,
+    val queuedOffline: Boolean,
+    val message: String
+)
+
+data class SyncOutcome(
+    val items: List<LostItem>,
+    val syncedPendingCount: Int,
+    val errorMessage: String? = null
+)
 
 /**
- * Önizlemeler ve testler için bellek içi (in-memory) veri deposu.
+ * Önizlemeler için hafif bellek içi veri deposu.
  */
 class InMemoryItemRepository(
     initialItems: List<LostItem> = defaultSampleItems()
-) : ItemRepository {
+) {
     private val items = initialItems.toMutableList()
-
-    override fun getAllItems(): List<LostItem> = items.toList()
-
-    override fun consumeLastError(): String? = null
-
-    override fun addItem(item: LostItem): Result<List<LostItem>> {
-        items.add(0, item)
-        return Result.success(items.toList())
-    }
-
-    override fun updateStatus(itemId: String, newStatus: ItemStatus): Result<List<LostItem>> {
-        val index = items.indexOfFirst { it.id == itemId }
-        if (index != -1) {
-            items[index] = items[index].copy(status = newStatus)
-        }
-        return Result.success(items.toList())
-    }
-
-    override fun deleteItem(itemId: String, requesterEmail: String): Result<List<LostItem>> {
-        val target = items.firstOrNull { it.id == itemId }
-            ?: return Result.failure(IllegalArgumentException("Silinmek istenen ilan bulunamadı."))
-        if (target.ownerEmail.isNotBlank() && !target.ownerEmail.equals(requesterEmail, ignoreCase = true)) {
-            return Result.failure(SecurityException("Yalnızca kendi oluşturduğunuz ilanı silebilirsiniz."))
-        }
-        items.removeAll { it.id == itemId }
-        return Result.success(items.toList())
-    }
+    fun getAllItems(): List<LostItem> = items.toList()
 }
 
 /**
- * Cihaz içi atomik yazmalı ve bellek önbellekli kalıcı JSON depolama (offline-first).
- * Veri dosyası bozulursa kullanıcı verisini sessizce silmek yerine .corrupt.bak yedeği alır
- * ve hata bilgisini üst katmana iletir.
+ * Supabase (PostgreSQL + Storage) ile tam senkronize çalışan, çevrimdışı önbellek
+ * ve bekleyen gönderim kuyruğu (Offline-First Sync Queue) destekli ilan deposu.
  */
-class LocalJsonItemRepository(context: Context) : ItemRepository {
-    private val filesDir = context.applicationContext.filesDir
-    private val storageFile = File(filesDir, "maun_lost_items.json")
-    private val tempFile = File(filesDir, "maun_lost_items.json.tmp")
-    private val corruptBackupFile = File(filesDir, "maun_lost_items.corrupt.bak")
+class CloudSyncItemRepository(
+    context: Context,
+    private val sessionRepository: UserSessionRepository
+) {
+    private val appContext = context.applicationContext
+    private val filesDir = appContext.filesDir
+    private val cacheFile = File(filesDir, "maun_cloud_items_cache.json")
+    private val cacheTempFile = File(filesDir, "maun_cloud_items_cache.json.tmp")
+    private val cacheBackupFile = File(filesDir, "maun_cloud_items_cache.corrupt.bak")
 
-    private var cachedItems: List<LostItem>? = null
+    private val pendingFile = File(filesDir, "maun_pending_sync_items.json")
+    private val pendingTempFile = File(filesDir, "maun_pending_sync_items.json.tmp")
+
+    private var cloudCache: List<LostItem>? = null
+    private var pendingCache: List<LostItem>? = null
     private var lastErrorMessage: String? = null
 
-    override fun consumeLastError(): String? {
-        val message = lastErrorMessage
+    fun consumeLastError(): String? {
+        val msg = lastErrorMessage
         lastErrorMessage = null
-        return message
+        return msg
     }
 
-    override fun getAllItems(): List<LostItem> {
-        cachedItems?.let { return it }
+    fun getCachedItems(): List<LostItem> {
+        val pending = loadPendingItems()
+        val cloud = loadCloudCache()
+        val pendingIds = pending.map { it.id }.toSet()
+        return pending + cloud.filterNot { it.id in pendingIds }
+    }
 
-        if (!storageFile.exists()) {
-            val seed = defaultSampleItems()
-            saveItemsAtomic(seed)
-            cachedItems = seed
-            return seed
-        }
+    fun getPendingCount(): Int = loadPendingItems().size
 
-        val parsed = runCatching {
-            val raw = storageFile.readText(Charsets.UTF_8)
-            val array = JSONArray(raw)
-            buildList {
-                for (i in 0 until array.length()) {
-                    add(array.getJSONObject(i).toLostItem())
+    /**
+     * Önce çevrimdışı kuyrukta bekleyen fotoğraflı ilanları Supabase Storage + PostgreSQL'e aktarır,
+     * ardından en güncel tüm kampüs ilanlarını buluttan çekip yerel önbelleğe yazar.
+     */
+    suspend fun syncPendingAndRefresh(): SyncOutcome = withContext(Dispatchers.IO) {
+        var syncedCount = 0
+        val currentPending = loadPendingItems()
+        val stillPending = mutableListOf<LostItem>()
+        var lastSyncError: String? = null
+
+        for (pendingItem in currentPending) {
+            val uploadRes = uploadSingleItemToCloud(pendingItem)
+            if (uploadRes.isSuccess) {
+                syncedCount += 1
+                val uploaded = uploadRes.getOrThrow()
+                if (pendingItem.photoPath.isNotBlank()) {
+                    PhotoStorageManager.deletePhotoFile(appContext, pendingItem.photoPath)
                 }
-            }
-        }
-
-        return parsed.getOrElse {
-            // Bozuk dosyanın üzerine sessizce yazmadan önce yedeğini koru
-            runCatching {
-                storageFile.copyTo(corruptBackupFile, overwrite = true)
-            }
-            lastErrorMessage = "Yerel veri dosyasında bozulma tespit edildi; yedek alınıp varsayılan liste yüklendi."
-            val seed = defaultSampleItems()
-            cachedItems = seed
-            seed
-        }.also { loaded ->
-            cachedItems = loaded
-        }
-    }
-
-    override fun addItem(item: LostItem): Result<List<LostItem>> {
-        val updated = listOf(item) + getAllItems()
-        return saveItemsAtomic(updated).map {
-            cachedItems = updated
-            updated
-        }
-    }
-
-    override fun updateStatus(itemId: String, newStatus: ItemStatus): Result<List<LostItem>> {
-        val currentList = getAllItems()
-        if (currentList.none { it.id == itemId }) {
-            return Result.failure(IllegalArgumentException("Güncellenecek ilan bulunamadı."))
-        }
-        val updated = currentList.map { current ->
-            if (current.id == itemId) current.copy(status = newStatus) else current
-        }
-        return saveItemsAtomic(updated).map {
-            cachedItems = updated
-            updated
-        }
-    }
-
-    override fun deleteItem(itemId: String, requesterEmail: String): Result<List<LostItem>> {
-        val currentList = getAllItems()
-        val target = currentList.firstOrNull { it.id == itemId }
-            ?: return Result.failure(IllegalArgumentException("Silinmek istenen ilan bulunamadı."))
-
-        if (target.ownerEmail.isNotBlank() && !target.ownerEmail.equals(requesterEmail, ignoreCase = true)) {
-            return Result.failure(SecurityException("Yalnızca kendi oluşturduğunuz ilanı silebilirsiniz."))
-        }
-
-        val updated = currentList.filterNot { it.id == itemId }
-        return saveItemsAtomic(updated).map {
-            cachedItems = updated
-            if (target.photoPath.isNotBlank()) {
-                runCatching {
-                    val photoFile = resolveRelativeOrAbsoluteFile(target.photoPath)
-                    if (photoFile.exists()) photoFile.delete()
+                // Yeni kampüs ilanı bildirimi tetikle (arka planda, hata verirse akışı bozmaz)
+                sessionRepository.getAccessToken()?.let { token ->
+                    SupabaseClient.triggerPushNotification(
+                        accessToken = token,
+                        event = "new_item",
+                        itemId = uploaded.id
+                    )
                 }
+            } else {
+                stillPending.add(pendingItem)
+                lastSyncError = uploadRes.exceptionOrNull()?.message
             }
-            updated
         }
-    }
 
-    private fun saveItemsAtomic(items: List<LostItem>): Result<Unit> = runCatching {
-        val array = JSONArray()
-        items.forEach { array.put(it.toJson()) }
-        tempFile.writeText(array.toString(), Charsets.UTF_8)
-        if (!tempFile.renameTo(storageFile)) {
-            tempFile.copyTo(storageFile, overwrite = true)
-            tempFile.delete()
+        if (syncedCount > 0 || stillPending.size != currentPending.size) {
+            saveListAtomic(stillPending, pendingFile, pendingTempFile)
+            pendingCache = stillPending
         }
-    }.recoverCatching { cause ->
-        runCatching { if (tempFile.exists()) tempFile.delete() }
-        throw IllegalStateException(
-            "İlan verileri cihaza kaydedilemedi. Depolama alanınızı kontrol edip tekrar deneyin.",
-            cause
+
+        val fetched = sessionRepository.withValidToken { token ->
+            SupabaseClient.fetchItems(token)
+        }
+
+        fetched.fold(
+            onSuccess = { remoteItems ->
+                saveListAtomic(remoteItems, cacheFile, cacheTempFile)
+                cloudCache = remoteItems
+                SyncOutcome(
+                    items = getCachedItems(),
+                    syncedPendingCount = syncedCount,
+                    errorMessage = lastSyncError
+                )
+            },
+            onFailure = { err ->
+                SyncOutcome(
+                    items = getCachedItems(),
+                    syncedPendingCount = syncedCount,
+                    errorMessage = err.message ?: lastSyncError
+                )
+            }
         )
     }
 
-    private fun resolveRelativeOrAbsoluteFile(path: String): File {
-        val candidate = File(path)
-        return if (candidate.isAbsolute) candidate else File(filesDir, path)
+    /**
+     * Çevrimiçiyse fotoğrafı Supabase Storage'a, ilanı PostgreSQL'e anında yükler.
+     * İnternet yoksa veya ağ hatası oluşursa ilanı yerel kuyruğa alıp çökmeden devam eder.
+     */
+    suspend fun addItem(item: LostItem, isOnline: Boolean): Result<AddItemOutcome> =
+        withContext(Dispatchers.IO) {
+            if (!isOnline) {
+                return@withContext queueItemOffline(item)
+            }
+
+            val uploadResult = uploadSingleItemToCloud(item)
+            uploadResult.fold(
+                onSuccess = { savedRemoteItem ->
+                    val merged = listOf(savedRemoteItem) + loadCloudCache().filterNot { it.id == savedRemoteItem.id }
+                    saveListAtomic(merged, cacheFile, cacheTempFile)
+                    cloudCache = merged
+
+                    if (item.photoPath.isNotBlank()) {
+                        PhotoStorageManager.deletePhotoFile(appContext, item.photoPath)
+                    }
+
+                    sessionRepository.getAccessToken()?.let { token ->
+                        SupabaseClient.triggerPushNotification(
+                            accessToken = token,
+                            event = "new_item",
+                            itemId = savedRemoteItem.id
+                        )
+                    }
+
+                    Result.success(
+                        AddItemOutcome(
+                            items = getCachedItems(),
+                            queuedOffline = false,
+                            message = "İlanınız buluta kaydedildi ve tüm kullanıcılarla paylaşıldı."
+                        )
+                    )
+                },
+                onFailure = {
+                    // Ağ kopması veya sunucu zaman aşımında veri kaybı olmadan yerel kuyruğa al
+                    queueItemOffline(item)
+                }
+            )
+        }
+
+    suspend fun updateStatus(itemId: String, newStatus: ItemStatus): Result<List<LostItem>> =
+        withContext(Dispatchers.IO) {
+            val pending = loadPendingItems()
+            if (pending.any { it.id == itemId }) {
+                val updatedPending = pending.map { if (it.id == itemId) it.copy(status = newStatus) else it }
+                return@withContext saveListAtomic(updatedPending, pendingFile, pendingTempFile).map {
+                    pendingCache = updatedPending
+                    getCachedItems()
+                }
+            }
+
+            val remoteRes = sessionRepository.withValidToken { token ->
+                SupabaseClient.updateItemStatus(token, itemId, newStatus)
+            }
+            remoteRes.map {
+                val updatedCloud = loadCloudCache().map {
+                    if (it.id == itemId) it.copy(status = newStatus) else it
+                }
+                saveListAtomic(updatedCloud, cacheFile, cacheTempFile)
+                cloudCache = updatedCloud
+                getCachedItems()
+            }
+        }
+
+    suspend fun deleteItem(itemId: String, requesterUid: String, requesterEmail: String): Result<List<LostItem>> =
+        withContext(Dispatchers.IO) {
+            val target = getCachedItems().firstOrNull { it.id == itemId }
+                ?: return@withContext Result.failure(IllegalArgumentException("Silinmek istenen ilan bulunamadı."))
+
+            val isOwner = (target.ownerId.isNotBlank() && target.ownerId == requesterUid) ||
+                (target.ownerEmail.isNotBlank() && target.ownerEmail.equals(requesterEmail, ignoreCase = true))
+            if (!isOwner) {
+                return@withContext Result.failure(
+                    SecurityException("Yalnızca kendi oluşturduğunuz ilanı silebilirsiniz.")
+                )
+            }
+
+            // Henüz buluta gitmemiş yerel kuyruk ilanıysa doğrudan cihazdan sil
+            if (target.pendingSync) {
+                val updatedPending = loadPendingItems().filterNot { it.id == itemId }
+                saveListAtomic(updatedPending, pendingFile, pendingTempFile)
+                pendingCache = updatedPending
+                if (target.photoPath.isNotBlank()) {
+                    PhotoStorageManager.deletePhotoFile(appContext, target.photoPath)
+                }
+                return@withContext Result.success(getCachedItems())
+            }
+
+            val remoteRes = sessionRepository.withValidToken { token ->
+                SupabaseClient.deleteItem(token, itemId)
+            }
+            remoteRes.map {
+                if (target.photoStoragePath.isNotBlank()) {
+                    sessionRepository.getAccessToken()?.let { token ->
+                        SupabaseClient.deleteItemPhoto(token, target.photoStoragePath)
+                    }
+                }
+                val updatedCloud = loadCloudCache().filterNot { it.id == itemId }
+                saveListAtomic(updatedCloud, cacheFile, cacheTempFile)
+                cloudCache = updatedCloud
+                getCachedItems()
+            }
+        }
+
+    private suspend fun uploadSingleItemToCloud(item: LostItem): Result<LostItem> {
+        val currentUser = sessionRepository.getCurrentUser()
+            ?: return Result.failure(UnauthorizedException("Oturum bulunamadı."))
+
+        var photoUrl = item.photoUrl
+        var storagePath = item.photoStoragePath
+
+        if (item.photoPath.isNotBlank() && photoUrl.isBlank()) {
+            val localFile = PhotoStorageManager.resolvePhotoFile(appContext, item.photoPath)
+            if (localFile != null) {
+                val uploadRes = sessionRepository.withValidToken { token ->
+                    SupabaseClient.uploadItemPhoto(
+                        accessToken = token,
+                        userId = currentUser.uid,
+                        itemId = item.id,
+                        photoFile = localFile
+                    )
+                }
+                if (uploadRes.isFailure) {
+                    return Result.failure(uploadRes.exceptionOrNull()!!)
+                }
+                val (uploadedPath, publicUrl) = uploadRes.getOrThrow()
+                storagePath = uploadedPath
+                photoUrl = publicUrl
+            }
+        }
+
+        val itemToInsert = item.copy(
+            ownerId = currentUser.uid,
+            ownerEmail = currentUser.email,
+            ownerName = currentUser.fullName,
+            photoUrl = photoUrl,
+            photoStoragePath = storagePath,
+            pendingSync = false
+        )
+
+        return sessionRepository.withValidToken { token ->
+            SupabaseClient.insertItem(token, itemToInsert)
+        }
     }
 
-    private fun LostItem.toJson(): JSONObject = JSONObject().apply {
+    private fun queueItemOffline(item: LostItem): Result<AddItemOutcome> {
+        val offlineItem = item.copy(pendingSync = true)
+        val updatedPending = listOf(offlineItem) + loadPendingItems().filterNot { it.id == offlineItem.id }
+        return saveListAtomic(updatedPending, pendingFile, pendingTempFile).map {
+            pendingCache = updatedPending
+            AddItemOutcome(
+                items = getCachedItems(),
+                queuedOffline = true,
+                message = "Çevrimdışı kaydedildi. İnternet bağlantısı sağlandığında fotoğrafıyla birlikte otomatik yüklenecek."
+            )
+        }
+    }
+
+    private fun loadCloudCache(): List<LostItem> {
+        cloudCache?.let { return it }
+        if (!cacheFile.exists()) {
+            cloudCache = emptyList()
+            return emptyList()
+        }
+        val parsed = runCatching {
+            val array = JSONArray(cacheFile.readText(Charsets.UTF_8))
+            buildList {
+                for (i in 0 until array.length()) {
+                    add(array.getJSONObject(i).toCachedItem())
+                }
+            }
+        }
+        return parsed.getOrElse {
+            runCatching { cacheFile.copyTo(cacheBackupFile, overwrite = true) }
+            lastErrorMessage = "Yerel önbellek dosyası yenilendi; internet bağlandığında güncel veriler çekilecek."
+            emptyList()
+        }.also { cloudCache = it }
+    }
+
+    private fun loadPendingItems(): List<LostItem> {
+        pendingCache?.let { return it }
+        if (!pendingFile.exists()) {
+            pendingCache = emptyList()
+            return emptyList()
+        }
+        return runCatching {
+            val array = JSONArray(pendingFile.readText(Charsets.UTF_8))
+            buildList {
+                for (i in 0 until array.length()) {
+                    add(array.getJSONObject(i).toCachedItem().copy(pendingSync = true))
+                }
+            }
+        }.getOrDefault(emptyList()).also { pendingCache = it }
+    }
+
+    private fun saveListAtomic(items: List<LostItem>, target: File, temp: File): Result<Unit> =
+        runCatching {
+            val array = JSONArray()
+            items.forEach { array.put(it.toCacheJson()) }
+            temp.writeText(array.toString(), Charsets.UTF_8)
+            if (!temp.renameTo(target)) {
+                temp.copyTo(target, overwrite = true)
+                temp.delete()
+            }
+        }.recoverCatching { cause ->
+            runCatching { if (temp.exists()) temp.delete() }
+            throw IllegalStateException("Yerel önbellek kaydedilemedi.", cause)
+        }
+
+    private fun LostItem.toCacheJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("title", title)
         put("description", description)
@@ -184,99 +351,55 @@ class LocalJsonItemRepository(context: Context) : ItemRepository {
         put("locationDetail", locationDetail)
         put("status", status.name)
         put("verificationQuestion", verificationQuestion)
-        put("verificationAnswer", verificationAnswer)
         put("securityUnit", securityUnit)
         put("createdAt", createdAt)
         put("photoPath", photoPath)
+        put("photoUrl", photoUrl)
+        put("photoStoragePath", photoStoragePath)
+        put("ownerId", ownerId)
         put("ownerEmail", ownerEmail)
         put("ownerName", ownerName)
+        put("pendingSync", pendingSync)
     }
 
-    private fun JSONObject.toLostItem(): LostItem {
-        val id = optString("id")
-        val legacyOwnerEmail = optString("ownerEmail", "").ifBlank {
-            when (id) {
-                "1" -> "danisma.kutuphane@alparslan.edu.tr"
-                "2" -> "test.ogrenci@alparslan.edu.tr"
-                "3" -> "arda.kaya@alparslan.edu.tr"
-                else -> "kampus.kullanici@alparslan.edu.tr"
-            }
-        }
-        val legacyOwnerName = optString("ownerName", "").ifBlank {
-            when (id) {
-                "1" -> "Merkezi Kütüphane Danışma"
-                "2" -> "Test Öğrenci"
-                "3" -> "Arda Kaya"
-                else -> "Kampüs Kullanıcısı"
-            }
-        }
-        return LostItem(
-            id = id,
-            title = optString("title"),
-            description = optString("description", ""),
-            category = optString("category", "Diğer"),
-            locationScope = runCatching {
-                LocationScope.valueOf(optString("locationScope", LocationScope.ON_CAMPUS.name))
-            }.getOrDefault(LocationScope.ON_CAMPUS),
-            locationDetail = optString("locationDetail", ""),
-            status = runCatching {
-                ItemStatus.valueOf(optString("status", ItemStatus.LOST.name))
-            }.getOrDefault(ItemStatus.LOST),
-            verificationQuestion = optString("verificationQuestion", ""),
-            verificationAnswer = optString("verificationAnswer", ""),
-            securityUnit = optString("securityUnit", ""),
-            createdAt = optString("createdAt", ""),
-            photoPath = optString("photoPath", ""),
-            ownerEmail = legacyOwnerEmail,
-            ownerName = legacyOwnerName
-        )
-    }
+    private fun JSONObject.toCachedItem(): LostItem = LostItem(
+        id = optString("id"),
+        title = optString("title"),
+        description = optString("description", ""),
+        category = optString("category", "Diğer"),
+        locationScope = runCatching {
+            LocationScope.valueOf(optString("locationScope", LocationScope.ON_CAMPUS.name))
+        }.getOrDefault(LocationScope.ON_CAMPUS),
+        locationDetail = optString("locationDetail", ""),
+        status = runCatching {
+            ItemStatus.valueOf(optString("status", ItemStatus.LOST.name))
+        }.getOrDefault(ItemStatus.LOST),
+        verificationQuestion = optString("verificationQuestion", ""),
+        securityUnit = optString("securityUnit", ""),
+        createdAt = optString("createdAt", ""),
+        photoPath = optString("photoPath", ""),
+        photoUrl = optString("photoUrl", ""),
+        photoStoragePath = optString("photoStoragePath", ""),
+        ownerId = optString("ownerId", ""),
+        ownerEmail = optString("ownerEmail", ""),
+        ownerName = optString("ownerName", ""),
+        pendingSync = optBoolean("pendingSync", false)
+    )
 }
 
 fun defaultSampleItems(): List<LostItem> = listOf(
     LostItem(
-        id = "1",
+        id = "11111111-1111-4111-8111-111111111101",
         title = "MAUN Öğrenci Kimlik Kartı",
         description = "2. kat çalışma masalarından birinde unutulmuş, kütüphane danışmasına teslim edildi.",
         category = "Kimlik / Kart",
         locationScope = LocationScope.ON_CAMPUS,
         locationDetail = "Merkezi Kütüphane 2. Kat",
         status = ItemStatus.AT_SECURITY,
-        verificationQuestion = "Kart üzerindeki bölüm adı nedir?",
-        verificationAnswer = "Yazılım Mühendisliği",
+        verificationQuestion = "Kart üzerindeki bölüm adı ve öğrenci numarasının son 2 hanesi nedir?",
         securityUnit = "Merkezi Kütüphane Danışma",
         createdAt = "Bugün, 14:20",
         ownerEmail = "danisma.kutuphane@alparslan.edu.tr",
         ownerName = "Merkezi Kütüphane Danışma"
-    ),
-    LostItem(
-        id = "2",
-        title = "Beyaz Kablosuz Kulaklık",
-        description = "Yemekhane çıkışındaki bankın üzerinde kutusuyla birlikte bulundu.",
-        category = "Elektronik",
-        locationScope = LocationScope.ON_CAMPUS,
-        locationDetail = "Öğrenci Yemekhanesi",
-        status = ItemStatus.FOUND,
-        verificationQuestion = "Kulaklık kutusunun kapağındaki etiket nedir?",
-        verificationAnswer = "Yıldız",
-        securityUnit = "",
-        createdAt = "Bugün, 12:05",
-        ownerEmail = "test.ogrenci@alparslan.edu.tr",
-        ownerName = "Test Öğrenci"
-    ),
-    LostItem(
-        id = "3",
-        title = "Siyah Deri Cüzdan",
-        description = "Akşam saatlerinde dolmuş durağı civarında düşürüldü, içinde kimlik ve kartlar var.",
-        category = "Cüzdan / Çanta",
-        locationScope = LocationScope.OFF_CAMPUS,
-        locationDetail = "Kampüs Yolu Dolmuş Durağı",
-        status = ItemStatus.LOST,
-        verificationQuestion = "Cüzdanın içindeki ulaşım kartının rengi nedir?",
-        verificationAnswer = "Mavi",
-        securityUnit = "",
-        createdAt = "Dün, 18:40",
-        ownerEmail = "arda.kaya@alparslan.edu.tr",
-        ownerName = "Arda Kaya"
     )
 )

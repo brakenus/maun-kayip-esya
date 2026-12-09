@@ -37,6 +37,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,8 +48,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,9 +92,10 @@ private val campusRoleOptions = listOf(
 fun AuthScreen(
     initialRegisterMode: Boolean,
     onBack: () -> Unit,
-    onLoginSubmit: (email: String, password: String) -> String?,
-    onRegisterSubmit: (fullName: String, email: String, password: String, role: String) -> String?
+    onLoginSubmit: suspend (email: String, password: String) -> String?,
+    onRegisterSubmit: suspend (fullName: String, email: String, password: String, role: String) -> String?
 ) {
+    val scope = rememberCoroutineScope()
     var isRegisterMode by rememberSaveable(initialRegisterMode) { mutableStateOf(initialRegisterMode) }
     var fullName by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
@@ -99,6 +103,7 @@ fun AuthScreen(
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var selectedRoleIndex by rememberSaveable { mutableIntStateOf(0) }
     val selectedRole = campusRoleOptions.getOrElse(selectedRoleIndex) { campusRoleOptions.first() }
+    var isSubmitting by rememberSaveable { mutableStateOf(false) }
     var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     val inputColors = OutlinedTextFieldDefaults.colors(
@@ -376,6 +381,7 @@ fun AuthScreen(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Button(
+                        enabled = !isSubmitting,
                         onClick = {
                             val cleanEmail = email.trim()
                             when {
@@ -386,15 +392,23 @@ fun AuthScreen(
                                 password.length < 6 ->
                                     errorMessage = "Şifre en az 6 karakter olmalıdır."
                                 else -> {
-                                    errorMessage = if (isRegisterMode) {
-                                        onRegisterSubmit(
-                                            fullName.trim(),
-                                            cleanEmail,
-                                            password,
-                                            selectedRole.fullRoleName
-                                        )
-                                    } else {
-                                        onLoginSubmit(cleanEmail, password)
+                                    isSubmitting = true
+                                    errorMessage = null
+                                    scope.launch {
+                                        val resultErr = if (isRegisterMode) {
+                                            onRegisterSubmit(
+                                                fullName.trim(),
+                                                cleanEmail,
+                                                password,
+                                                selectedRole.fullRoleName
+                                            )
+                                        } else {
+                                            onLoginSubmit(cleanEmail, password)
+                                        }
+                                        isSubmitting = false
+                                        if (resultErr != null) {
+                                            errorMessage = resultErr
+                                        }
                                     }
                                 }
                             }
@@ -406,21 +420,35 @@ fun AuthScreen(
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
                     ) {
-                        Icon(
-                            imageVector = if (isRegisterMode) {
-                                Icons.Rounded.PersonAdd
-                            } else {
-                                Icons.AutoMirrored.Rounded.Login
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isRegisterMode) "Hesap Oluştur ve Giriş Yap" else "Giriş Yap",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = if (isRegisterMode) "Hesap Oluşturuluyor..." else "Giriş Yapılıyor...",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isRegisterMode) {
+                                    Icons.Rounded.PersonAdd
+                                } else {
+                                    Icons.AutoMirrored.Rounded.Login
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isRegisterMode) "Hesap Oluştur ve Giriş Yap" else "Giriş Yap",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -444,7 +472,7 @@ fun AuthScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Oturum bilgileriniz cihazınızda güvenle saklanır; kişisel iletişim bilgileriniz ilanlarda paylaşılmaz.",
+                        text = "Hesabınız Supabase güvenli kimlik doğrulama ile korunur; kişisel telefon numaranız ilanlarda paylaşılmaz.",
                         fontSize = 12.sp,
                         color = MaunTextMuted,
                         lineHeight = 17.sp

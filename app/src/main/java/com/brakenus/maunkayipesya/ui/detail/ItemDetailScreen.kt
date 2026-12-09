@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocationOn
@@ -39,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,8 +57,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,25 +101,29 @@ fun ItemDetailScreen(
     currentUser: UserProfile,
     claimsForItem: List<ItemClaim>,
     onBack: () -> Unit,
-    onSubmitClaim: (answer: String, contactNote: String) -> String?,
+    onSubmitClaim: suspend (answer: String, contactNote: String) -> String?,
     onApproveClaim: (ItemClaim) -> Unit,
     onRejectClaim: (ItemClaim) -> Unit,
     onMarkDelivered: (String) -> Unit,
     onDelete: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val isOwner = item.ownerEmail.equals(currentUser.email, ignoreCase = true)
+    val scope = rememberCoroutineScope()
+    val isOwner = (item.ownerId.isNotBlank() && item.ownerId == currentUser.uid) ||
+        item.ownerEmail.equals(currentUser.email, ignoreCase = true)
     val myLatestClaim = claimsForItem.firstOrNull {
-        it.claimantEmail.equals(currentUser.email, ignoreCase = true)
+        (it.claimantId.isNotBlank() && it.claimantId == currentUser.uid) ||
+            it.claimantEmail.equals(currentUser.email, ignoreCase = true)
     }
 
     var userAnswer by rememberSaveable(item.id) { mutableStateOf("") }
     var contactNote by rememberSaveable(item.id) { mutableStateOf("") }
     var claimError by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    var isSubmittingClaim by rememberSaveable(item.id) { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var showFullPhotoDialog by rememberSaveable { mutableStateOf(false) }
 
-    val photoBitmap = rememberSavedItemPhoto(item.photoPath)
+    val photoBitmap = rememberSavedItemPhoto(item.photoPath, item.photoUrl)
 
     if (showFullPhotoDialog && photoBitmap != null) {
         Dialog(
@@ -421,6 +429,33 @@ fun ItemDetailScreen(
                 }
             }
 
+            if (item.pendingSync) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudUpload,
+                            contentDescription = null,
+                            tint = Color(0xFFB45309)
+                        )
+                        Text(
+                            text = "Bu ilan çevrimdışı kaydedildi. İnternet bağlantısı kurulduğunda fotoğrafıyla birlikte bulut veritabanına aktarılacak.",
+                            fontSize = 12.sp,
+                            color = Color(0xFF92400E),
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+            }
+
             if (item.securityUnit.isNotBlank()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -603,18 +638,24 @@ fun ItemDetailScreen(
                             }
 
                             Button(
+                                enabled = !isSubmittingClaim && !item.pendingSync,
                                 onClick = {
                                     val cleanAnswer = userAnswer.trim()
                                     if (cleanAnswer.isEmpty()) {
                                         claimError = "Lütfen doğrulama sorusunun yanıtını yazın."
                                     } else {
-                                        val err = onSubmitClaim(cleanAnswer, contactNote.trim())
-                                        if (err != null) {
-                                            claimError = err
-                                        } else {
-                                            userAnswer = ""
-                                            contactNote = ""
-                                            claimError = null
+                                        isSubmittingClaim = true
+                                        claimError = null
+                                        scope.launch {
+                                            val err = onSubmitClaim(cleanAnswer, contactNote.trim())
+                                            isSubmittingClaim = false
+                                            if (err != null) {
+                                                claimError = err
+                                            } else {
+                                                userAnswer = ""
+                                                contactNote = ""
+                                                claimError = null
+                                            }
                                         }
                                     }
                                 },
@@ -624,17 +665,31 @@ fun ItemDetailScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Sahiplik Talebi Gönder",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                if (isSubmittingClaim) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Gönderiliyor...",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Sahiplik Talebi Gönder",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -729,16 +784,6 @@ private fun OwnerClaimManagementCard(
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaunTextDark
-                            )
-                            Text(
-                                text = if (claim.isAnswerMatch) {
-                                    "✓ Gizli cevabınızla eşleşiyor"
-                                } else {
-                                    "! Gizli cevabınızdan farklı"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (claim.isAnswerMatch) StatusSecurityText else MaunCrimson
                             )
                             if (claim.contactNote.isNotBlank()) {
                                 Text(

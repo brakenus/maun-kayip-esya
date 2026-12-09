@@ -1,10 +1,16 @@
 package com.brakenus.maunkayipesya
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,14 +43,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.brakenus.maunkayipesya.data.ClaimRepository
-import com.brakenus.maunkayipesya.data.ItemRepository
-import com.brakenus.maunkayipesya.data.LocalJsonClaimRepository
-import com.brakenus.maunkayipesya.data.LocalJsonItemRepository
+import androidx.core.content.ContextCompat
+import com.brakenus.maunkayipesya.data.CloudSyncClaimRepository
+import com.brakenus.maunkayipesya.data.CloudSyncItemRepository
 import com.brakenus.maunkayipesya.data.UserSessionRepository
 import com.brakenus.maunkayipesya.model.ClaimStatus
 import com.brakenus.maunkayipesya.model.ItemClaim
 import com.brakenus.maunkayipesya.model.ItemStatus
+import com.brakenus.maunkayipesya.push.NotificationHelper
 import com.brakenus.maunkayipesya.ui.auth.AuthScreen
 import com.brakenus.maunkayipesya.ui.auth.WelcomeScreen
 import com.brakenus.maunkayipesya.ui.claims.MyListingsAndClaimsScreen
@@ -84,24 +90,28 @@ private const val OVERLAY_MY_LISTINGS = "MY_LISTINGS"
 
 /**
  * Uygulamanın tek Activity giriş noktası.
- * Splash → Karşılama / Giriş-Kayıt → 5 Sekmeli Ana Uygulama + Sahiplik Talepleri,
- * ekran döndürme durum koruması (rememberSaveable) ve canlı çevrimdışı uyarısını yönetir.
+ * Supabase (Auth, PostgreSQL, Storage), Offline-First senkronizasyon kuyruğu,
+ * ekran döndürme durum koruması ve Firebase FCM bildirim yönlendirmesini yönetir.
  */
 class MainActivity : ComponentActivity() {
-    private lateinit var repository: ItemRepository
-    private lateinit var claimRepository: ClaimRepository
     private lateinit var sessionRepository: UserSessionRepository
+    private lateinit var itemRepository: CloudSyncItemRepository
+    private lateinit var claimRepository: CloudSyncClaimRepository
+
+    private var pendingDeepLinkTarget by mutableStateOf<Pair<String, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        repository = LocalJsonItemRepository(applicationContext)
-        claimRepository = LocalJsonClaimRepository(applicationContext)
         sessionRepository = UserSessionRepository(applicationContext)
+        itemRepository = CloudSyncItemRepository(applicationContext, sessionRepository)
+        claimRepository = CloudSyncClaimRepository(applicationContext, sessionRepository)
+        NotificationHelper.ensureChannel(applicationContext)
+        extractNotificationDeepLink(intent)
 
         enableEdgeToEdge()
         setContent {
             MaunKayipEsyaTheme {
-                // Ekran döndürmede (configuration change) korunacak tüm navigasyon durumları ilkel tiplerle saklanır
+                // Ekran döndürmede (configuration change) korunacak tüm navigasyon durumları
                 var showSplash by rememberSaveable { mutableStateOf(true) }
                 var authIsForm by rememberSaveable { mutableStateOf(false) }
                 var authRegisterMode by rememberSaveable { mutableStateOf(false) }
@@ -112,30 +122,110 @@ class MainActivity : ComponentActivity() {
                 var listingsLocationFilter by rememberSaveable { mutableStateOf("") }
 
                 var currentUser by remember { mutableStateOf(sessionRepository.getCurrentUser()) }
-                var items by remember { mutableStateOf(repository.getAllItems()) }
-                var claims by remember { mutableStateOf(claimRepository.getAllClaims()) }
+                var items by remember { mutableStateOf(itemRepository.getCachedItems()) }
+                var claims by remember { mutableStateOf(claimRepository.getCachedClaims()) }
+                var isSyncing by remember { mutableStateOf(false) }
+                var isSavingItem by remember { mutableStateOf(false) }
+                var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
 
                 val snackbarHostState = remember { SnackbarHostState() }
                 val scope = rememberCoroutineScope()
                 val trLocale = remember { Locale.forLanguageTag("tr-TR") }
 
-                // Canlı internet bağlantısı takibi ve çevrimdışı uyarı penceresi durumu
                 val connectivity = rememberConnectivityState()
                 var dismissedOfflineDialog by rememberSaveable { mutableStateOf(false) }
                 var offlineRetryFeedback by rememberSaveable { mutableStateOf<String?>(null) }
 
-                LaunchedEffect(connectivity.isOnline) {
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { _ ->
+                    // İzin reddedilse bile uygulama çökmeden çalışmaya devam eder
+                    NotificationHelper.syncFcmTokenWithSupabase(applicationContext, sessionRepository)
+                }
+
+                val triggerCloudSync: (Boolean) -> Unit = { showUserFeedback ->
+                    if (currentUser != null && connectivity.isOnline && !isSyncing) {
+                        isSyncing = true
+                        scope.launch {
+                            val itemSync = itemRepository.syncPendingAndRefresh()
+                            items = itemSync.items
+                            claimRepository.refreshClaims().onSuccess { updatedClaims ->
+                                claims = updatedClaims
+                            }
+                            isSyncing = false
+
+                            when {
+                                itemSync.syncedPendingCount > 0 -> {
+                                    snackbarHostState.showSnackbar(
+                                        "${itemSync.syncedPendingCount} çevrimdışı ilan fotoğrafıyla birlikte buluta aktarıldı."
+                                    )
+                                }
+                                showUserFeedback && itemSync.errorMessage != null -> {
+                                    snackbarHostState.showSnackbar(itemSync.errorMessage)
+                                }
+                                showUserFeedback -> {
+                                    snackbarHostState.showSnackbar("İlanlar ve talepler güncellendi.")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Oturum açıldığında veya internet geri geldiğinde otomatik senkronizasyon + FCM token kaydı
+                LaunchedEffect(currentUser?.uid, connectivity.isOnline) {
+                    val user = currentUser
                     if (connectivity.isOnline) {
                         dismissedOfflineDialog = false
                         offlineRetryFeedback = null
                     }
+                    if (user != null) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedNotificationPermission) {
+                            askedNotificationPermission = true
+                            val hasPerm = ContextCompat.checkSelfPermission(
+                                applicationContext,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!hasPerm) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                NotificationHelper.syncFcmTokenWithSupabase(applicationContext, sessionRepository)
+                            }
+                        } else {
+                            NotificationHelper.syncFcmTokenWithSupabase(applicationContext, sessionRepository)
+                        }
+
+                        if (connectivity.isOnline) {
+                            triggerCloudSync(false)
+                        }
+                    }
+                }
+
+                // Bildirime tıklanarak gelen derin bağlantı yönlendirmesi
+                LaunchedEffect(pendingDeepLinkTarget, currentUser?.uid, showSplash) {
+                    val link = pendingDeepLinkTarget
+                    if (link != null && currentUser != null && !showSplash) {
+                        val (targetType, targetItemId) = link
+                        when (targetType) {
+                            NotificationHelper.TARGET_CLAIMS -> {
+                                myListingsInitialTab = 0
+                                overlayType = OVERLAY_MY_LISTINGS
+                            }
+                            NotificationHelper.TARGET_ITEM -> {
+                                if (targetItemId.isNotBlank()) {
+                                    overlayItemId = targetItemId
+                                    overlayType = OVERLAY_DETAIL
+                                }
+                            }
+                        }
+                        pendingDeepLinkTarget = null
+                        if (connectivity.isOnline) {
+                            triggerCloudSync(false)
+                        }
+                    }
                 }
 
                 LaunchedEffect(Unit) {
-                    repository.consumeLastError()?.let { msg ->
-                        snackbarHostState.showSnackbar(msg)
-                    }
-                    claimRepository.consumeLastError()?.let { msg ->
+                    itemRepository.consumeLastError()?.let { msg ->
                         snackbarHostState.showSnackbar(msg)
                     }
                 }
@@ -147,9 +237,7 @@ class MainActivity : ComponentActivity() {
                     if (onlineNow) {
                         dismissedOfflineDialog = false
                         offlineRetryFeedback = null
-                        scope.launch {
-                            snackbarHostState.showSnackbar("İnternet bağlantısı yeniden sağlandı.")
-                        }
+                        triggerCloudSync(true)
                     } else {
                         dismissedOfflineDialog = false
                         offlineRetryFeedback = "Son kontrol (${connectivity.lastCheckedTime}): İnternet bağlantısı hâlâ yok."
@@ -195,31 +283,37 @@ class MainActivity : ComponentActivity() {
                                     initialRegisterMode = authRegisterMode,
                                     onBack = { authIsForm = false },
                                     onLoginSubmit = { email, password ->
-                                        val result = sessionRepository.login(email, password)
-                                        result.fold(
-                                            onSuccess = { profile ->
-                                                currentUser = profile
-                                                selectedTabName = MainTab.HOME.name
-                                                null
-                                            },
-                                            onFailure = { error -> error.message ?: "Giriş başarısız." }
-                                        )
+                                        if (!connectivity.recheck()) {
+                                            "Giriş yapabilmek için internet bağlantısı gereklidir."
+                                        } else {
+                                            sessionRepository.login(email, password).fold(
+                                                onSuccess = { profile ->
+                                                    currentUser = profile
+                                                    selectedTabName = MainTab.HOME.name
+                                                    null
+                                                },
+                                                onFailure = { error -> error.message ?: "Giriş başarısız." }
+                                            )
+                                        }
                                     },
                                     onRegisterSubmit = { fullName, email, password, role ->
-                                        val result = sessionRepository.registerAndLogin(
-                                            fullName = fullName,
-                                            email = email,
-                                            password = password,
-                                            role = role
-                                        )
-                                        result.fold(
-                                            onSuccess = { profile ->
-                                                currentUser = profile
-                                                selectedTabName = MainTab.HOME.name
-                                                null
-                                            },
-                                            onFailure = { error -> error.message ?: "Kayıt başarısız." }
-                                        )
+                                        if (!connectivity.recheck()) {
+                                            "Hesap oluşturabilmek için internet bağlantısı gereklidir."
+                                        } else {
+                                            sessionRepository.registerAndLogin(
+                                                fullName = fullName,
+                                                email = email,
+                                                password = password,
+                                                role = role
+                                            ).fold(
+                                                onSuccess = { profile ->
+                                                    currentUser = profile
+                                                    selectedTabName = MainTab.HOME.name
+                                                    null
+                                                },
+                                                onFailure = { error -> error.message ?: "Kayıt başarısız." }
+                                            )
+                                        }
                                     }
                                 )
                             }
@@ -227,76 +321,79 @@ class MainActivity : ComponentActivity() {
 
                         else -> {
                             val loggedInUser = currentUser!!
-                            val myItemIds = remember(items, loggedInUser.email) {
+                            val myItemIds = remember(items, loggedInUser.uid, loggedInUser.email) {
                                 items
-                                    .filter { it.ownerEmail.equals(loggedInUser.email, ignoreCase = true) }
+                                    .filter {
+                                        (it.ownerId.isNotBlank() && it.ownerId == loggedInUser.uid) ||
+                                            it.ownerEmail.equals(loggedInUser.email, ignoreCase = true)
+                                    }
                                     .map { it.id }
                                     .toSet()
                             }
-                            val pendingIncomingCount = remember(claims, myItemIds) {
-                                claims.count { it.itemId in myItemIds && it.status == ClaimStatus.PENDING }
+                            val pendingIncomingCount = remember(claims, myItemIds, loggedInUser.uid) {
+                                claims.count {
+                                    (it.itemId in myItemIds || it.itemOwnerId == loggedInUser.uid) &&
+                                        it.status == ClaimStatus.PENDING
+                                }
                             }
+                            val pendingSyncCount = remember(items) { items.count { it.pendingSync } }
 
                             val approveClaimAction: (ItemClaim) -> Unit = { claim ->
-                                val itemOwner = items.firstOrNull { it.id == claim.itemId }?.ownerEmail.orEmpty()
-                                claimRepository.updateClaimStatus(
-                                    claimId = claim.id,
-                                    newStatus = ClaimStatus.APPROVED,
-                                    reviewerEmail = loggedInUser.email,
-                                    itemOwnerEmail = itemOwner
-                                ).fold(
-                                    onSuccess = { updatedClaims ->
-                                        claims = updatedClaims
-                                        repository.updateStatus(claim.itemId, ItemStatus.DELIVERED).fold(
-                                            onSuccess = { updatedItems ->
-                                                items = updatedItems
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar(
-                                                        "Talep onaylandı ve ilan 'Teslim Edildi' olarak güncellendi."
-                                                    )
-                                                }
+                                if (!connectivity.recheck()) {
+                                    dismissedOfflineDialog = false
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Talebi onaylamak için internet bağlantısı gerekir.")
+                                    }
+                                } else {
+                                    scope.launch {
+                                        claimRepository.updateClaimStatus(claim, ClaimStatus.APPROVED).fold(
+                                            onSuccess = { updatedClaims ->
+                                                claims = updatedClaims
+                                                itemRepository.updateStatus(claim.itemId, ItemStatus.DELIVERED).fold(
+                                                    onSuccess = { updatedItems ->
+                                                        items = updatedItems
+                                                        snackbarHostState.showSnackbar(
+                                                            "Talep onaylandı, ilan 'Teslim Edildi' oldu ve talep sahibine bildirim gönderildi."
+                                                        )
+                                                    },
+                                                    onFailure = { err ->
+                                                        snackbarHostState.showSnackbar(
+                                                            err.message ?: "İlan durumu güncellenemedi."
+                                                        )
+                                                    }
+                                                )
                                             },
                                             onFailure = { err ->
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar(
-                                                        err.message ?: "İlan durumu güncellenemedi."
-                                                    )
-                                                }
+                                                snackbarHostState.showSnackbar(
+                                                    err.message ?: "Talep onaylanamadı."
+                                                )
                                             }
                                         )
-                                    },
-                                    onFailure = { err ->
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                err.message ?: "Talep onaylanamadı."
-                                            )
-                                        }
                                     }
-                                )
+                                }
                             }
 
                             val rejectClaimAction: (ItemClaim) -> Unit = { claim ->
-                                val itemOwner = items.firstOrNull { it.id == claim.itemId }?.ownerEmail.orEmpty()
-                                claimRepository.updateClaimStatus(
-                                    claimId = claim.id,
-                                    newStatus = ClaimStatus.REJECTED,
-                                    reviewerEmail = loggedInUser.email,
-                                    itemOwnerEmail = itemOwner
-                                ).fold(
-                                    onSuccess = { updatedClaims ->
-                                        claims = updatedClaims
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Sahiplik talebi reddedildi.")
-                                        }
-                                    },
-                                    onFailure = { err ->
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                err.message ?: "Talep güncellenemedi."
-                                            )
-                                        }
+                                if (!connectivity.recheck()) {
+                                    dismissedOfflineDialog = false
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Talebi güncellemek için internet bağlantısı gerekir.")
                                     }
-                                )
+                                } else {
+                                    scope.launch {
+                                        claimRepository.updateClaimStatus(claim, ClaimStatus.REJECTED).fold(
+                                            onSuccess = { updatedClaims ->
+                                                claims = updatedClaims
+                                                snackbarHostState.showSnackbar("Sahiplik talebi reddedildi.")
+                                            },
+                                            onFailure = { err ->
+                                                snackbarHostState.showSnackbar(
+                                                    err.message ?: "Talep güncellenemedi."
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
                             }
 
                             Column(modifier = Modifier.fillMaxSize()) {
@@ -308,26 +405,36 @@ class MainActivity : ComponentActivity() {
                                     when (overlayType) {
                                         OVERLAY_CREATE -> {
                                             CreateItemScreen(
-                                                onBack = { overlayType = OVERLAY_NONE },
+                                                isSaving = isSavingItem,
+                                                onBack = {
+                                                    if (!isSavingItem) overlayType = OVERLAY_NONE
+                                                },
                                                 onSave = { newItem ->
+                                                    if (isSavingItem) return@CreateItemScreen
+                                                    isSavingItem = true
                                                     val ownedItem = newItem.copy(
+                                                        ownerId = loggedInUser.uid,
                                                         ownerEmail = loggedInUser.email,
                                                         ownerName = loggedInUser.fullName
                                                     )
-                                                    repository.addItem(ownedItem).fold(
-                                                        onSuccess = { updatedList ->
-                                                            items = updatedList
-                                                            overlayType = OVERLAY_NONE
-                                                            selectedTabName = MainTab.HOME.name
-                                                        },
-                                                        onFailure = { err ->
-                                                            scope.launch {
+                                                    scope.launch {
+                                                        val onlineNow = connectivity.recheck()
+                                                        itemRepository.addItem(ownedItem, onlineNow).fold(
+                                                            onSuccess = { outcome ->
+                                                                items = outcome.items
+                                                                isSavingItem = false
+                                                                overlayType = OVERLAY_NONE
+                                                                selectedTabName = MainTab.HOME.name
+                                                                snackbarHostState.showSnackbar(outcome.message)
+                                                            },
+                                                            onFailure = { err ->
+                                                                isSavingItem = false
                                                                 snackbarHostState.showSnackbar(
                                                                     err.message ?: "İlan kaydedilemedi."
                                                                 )
                                                             }
-                                                        }
-                                                    )
+                                                        )
+                                                    }
                                                 }
                                             )
                                         }
@@ -365,67 +472,70 @@ class MainActivity : ComponentActivity() {
                                                         overlayItemId = ""
                                                     },
                                                     onSubmitClaim = { answer, note ->
-                                                        val expected = selectedItem.verificationAnswer
-                                                            .trim()
-                                                            .lowercase(trLocale)
-                                                        val actual = answer.trim().lowercase(trLocale)
-                                                        val matched = expected.isNotEmpty() && actual == expected
-                                                        val formatter = SimpleDateFormat("dd.MM.yyyy, HH:mm", trLocale)
-                                                        val newClaim = ItemClaim(
-                                                            id = UUID.randomUUID().toString(),
-                                                            itemId = selectedItem.id,
-                                                            itemTitle = selectedItem.title,
-                                                            claimantEmail = loggedInUser.email,
-                                                            claimantName = loggedInUser.fullName,
-                                                            claimantRole = loggedInUser.role,
-                                                            answerText = answer.trim(),
-                                                            contactNote = note.trim(),
-                                                            isAnswerMatch = matched,
-                                                            status = ClaimStatus.PENDING,
-                                                            createdAt = formatter.format(Date())
-                                                        )
-                                                        claimRepository.submitClaim(newClaim).fold(
-                                                            onSuccess = { updatedClaims ->
-                                                                claims = updatedClaims
-                                                                null
-                                                            },
-                                                            onFailure = { err ->
-                                                                err.message ?: "Talep gönderilemedi."
-                                                            }
-                                                        )
+                                                        if (!connectivity.recheck()) {
+                                                            dismissedOfflineDialog = false
+                                                            "Sahiplik talebi göndermek için internet bağlantısı gereklidir."
+                                                        } else {
+                                                            val formatter = SimpleDateFormat("dd.MM.yyyy, HH:mm", trLocale)
+                                                            val newClaim = ItemClaim(
+                                                                id = UUID.randomUUID().toString(),
+                                                                itemId = selectedItem.id,
+                                                                itemTitle = selectedItem.title,
+                                                                itemOwnerId = selectedItem.ownerId,
+                                                                claimantId = loggedInUser.uid,
+                                                                claimantEmail = loggedInUser.email,
+                                                                claimantName = loggedInUser.fullName,
+                                                                claimantRole = loggedInUser.role,
+                                                                answerText = answer.trim(),
+                                                                contactNote = note.trim(),
+                                                                status = ClaimStatus.PENDING,
+                                                                createdAt = formatter.format(Date())
+                                                            )
+                                                            claimRepository.submitClaim(newClaim).fold(
+                                                                onSuccess = { updatedClaims ->
+                                                                    claims = updatedClaims
+                                                                    null
+                                                                },
+                                                                onFailure = { err ->
+                                                                    err.message ?: "Talep gönderilemedi."
+                                                                }
+                                                            )
+                                                        }
                                                     },
                                                     onApproveClaim = approveClaimAction,
                                                     onRejectClaim = rejectClaimAction,
                                                     onMarkDelivered = { id ->
-                                                        repository.updateStatus(id, ItemStatus.DELIVERED).fold(
-                                                            onSuccess = { updated -> items = updated },
-                                                            onFailure = { err ->
-                                                                scope.launch {
+                                                        scope.launch {
+                                                            itemRepository.updateStatus(id, ItemStatus.DELIVERED).fold(
+                                                                onSuccess = { updated -> items = updated },
+                                                                onFailure = { err ->
                                                                     snackbarHostState.showSnackbar(
                                                                         err.message ?: "Durum güncellenemedi."
                                                                     )
                                                                 }
-                                                            }
-                                                        )
+                                                            )
+                                                        }
                                                     },
                                                     onDelete = { id ->
-                                                        repository.deleteItem(id, loggedInUser.email).fold(
-                                                            onSuccess = { updated ->
-                                                                items = updated
-                                                                claimRepository.removeClaimsForItem(id).onSuccess {
-                                                                    claims = it
-                                                                }
-                                                                overlayType = OVERLAY_NONE
-                                                                overlayItemId = ""
-                                                            },
-                                                            onFailure = { err ->
-                                                                scope.launch {
+                                                        scope.launch {
+                                                            itemRepository.deleteItem(
+                                                                itemId = id,
+                                                                requesterUid = loggedInUser.uid,
+                                                                requesterEmail = loggedInUser.email
+                                                            ).fold(
+                                                                onSuccess = { updated ->
+                                                                    items = updated
+                                                                    claims = claimRepository.removeLocalClaimsForItem(id)
+                                                                    overlayType = OVERLAY_NONE
+                                                                    overlayItemId = ""
+                                                                },
+                                                                onFailure = { err ->
                                                                     snackbarHostState.showSnackbar(
                                                                         err.message ?: "İlan silinemedi."
                                                                     )
                                                                 }
-                                                            }
-                                                        )
+                                                            )
+                                                        }
                                                     }
                                                 )
                                             }
@@ -485,6 +595,8 @@ class MainActivity : ComponentActivity() {
                                                         HomeScreen(
                                                             items = items,
                                                             pendingClaimsCount = pendingIncomingCount,
+                                                            pendingSyncCount = pendingSyncCount,
+                                                            isSyncing = isSyncing,
                                                             onAddClick = { overlayType = OVERLAY_CREATE },
                                                             onItemClick = { item ->
                                                                 overlayItemId = item.id
@@ -497,6 +609,14 @@ class MainActivity : ComponentActivity() {
                                                             onOpenClaims = {
                                                                 myListingsInitialTab = 0
                                                                 overlayType = OVERLAY_MY_LISTINGS
+                                                            },
+                                                            onRefreshClick = {
+                                                                if (connectivity.recheck()) {
+                                                                    triggerCloudSync(true)
+                                                                } else {
+                                                                    dismissedOfflineDialog = false
+                                                                    offlineRetryFeedback = "Son kontrol (${connectivity.lastCheckedTime}): İnternet bağlantısı yok."
+                                                                }
                                                             },
                                                             modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
                                                         )
@@ -540,11 +660,20 @@ class MainActivity : ComponentActivity() {
                                                                 myListingsInitialTab = 0
                                                                 overlayType = OVERLAY_MY_LISTINGS
                                                             },
+                                                            onToggleNotifications = { enabled ->
+                                                                scope.launch {
+                                                                    sessionRepository.updateNotificationsEnabled(enabled).onSuccess {
+                                                                        currentUser = it
+                                                                    }
+                                                                }
+                                                            },
                                                             onLogout = {
-                                                                sessionRepository.logout()
-                                                                currentUser = null
-                                                                authRegisterMode = false
-                                                                authIsForm = true
+                                                                scope.launch {
+                                                                    sessionRepository.logout()
+                                                                    currentUser = null
+                                                                    authRegisterMode = false
+                                                                    authIsForm = true
+                                                                }
                                                             },
                                                             modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
                                                         )
@@ -572,5 +701,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractNotificationDeepLink(intent)
+    }
+
+    private fun extractNotificationDeepLink(intent: Intent?) {
+        if (intent == null) return
+        val targetType = intent.getStringExtra(NotificationHelper.EXTRA_TARGET_TYPE)
+            ?: intent.getStringExtra("target_type")
+            ?: return
+        val itemId = intent.getStringExtra(NotificationHelper.EXTRA_ITEM_ID)
+            ?: intent.getStringExtra("item_id")
+            ?: ""
+        pendingDeepLinkTarget = targetType to itemId
     }
 }

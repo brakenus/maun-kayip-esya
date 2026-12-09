@@ -23,12 +23,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,10 +73,13 @@ import java.util.Locale
 fun HomeScreen(
     items: List<LostItem>,
     pendingClaimsCount: Int = 0,
+    pendingSyncCount: Int = 0,
+    isSyncing: Boolean = false,
     onAddClick: () -> Unit,
     onItemClick: (LostItem) -> Unit,
     onSeeAllClick: () -> Unit,
     onOpenClaims: () -> Unit = {},
+    onRefreshClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -136,7 +142,9 @@ fun HomeScreen(
                 HeroHeaderWithSearch(
                     searchQuery = searchQuery,
                     pendingClaimsCount = pendingClaimsCount,
+                    isSyncing = isSyncing,
                     onSearchChange = { searchQuery = it },
+                    onRefreshClick = onRefreshClick,
                     onNotificationClick = {
                         if (pendingClaimsCount > 0) {
                             onOpenClaims()
@@ -149,6 +157,38 @@ fun HomeScreen(
                         selectedStatusName = ""
                     }
                 )
+            }
+
+            if (pendingSyncCount > 0) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .clickable(onClick = onRefreshClick),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFEF3C7)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudUpload,
+                                contentDescription = null,
+                                tint = Color(0xFFB45309),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "$pendingSyncCount çevrimdışı ilan buluta aktarılmayı bekliyor • Şimdi senkronize et",
+                                color = Color(0xFF92400E),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
             }
 
             item {
@@ -262,7 +302,9 @@ fun HomeScreen(
 private fun HeroHeaderWithSearch(
     searchQuery: String,
     pendingClaimsCount: Int,
+    isSyncing: Boolean,
     onSearchChange: (String) -> Unit,
+    onRefreshClick: () -> Unit,
     onNotificationClick: () -> Unit,
     onClearFilters: () -> Unit
 ) {
@@ -321,32 +363,58 @@ private fun HeroHeaderWithSearch(
                     )
                 }
 
-                Box {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Surface(
                         shape = CircleShape,
                         color = Color.White.copy(alpha = 0.16f)
                     ) {
-                        IconButton(onClick = onNotificationClick) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsNone,
-                                contentDescription = "Sahiplik Talepleri ve Bildirimler",
-                                tint = Color.White
-                            )
+                        IconButton(onClick = onRefreshClick, enabled = !isSyncing) {
+                            if (isSyncing) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Buluttan Yenile",
+                                    tint = Color.White
+                                )
+                            }
                         }
                     }
-                    if (pendingClaimsCount > 0) {
+
+                    Box {
                         Surface(
-                            modifier = Modifier.align(Alignment.TopEnd),
                             shape = CircleShape,
-                            color = Color(0xFFFDE047)
+                            color = Color.White.copy(alpha = 0.16f)
                         ) {
-                            Text(
-                                text = pendingClaimsCount.toString(),
-                                color = MaunCrimsonDark,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
+                            IconButton(onClick = onNotificationClick) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsNone,
+                                    contentDescription = "Sahiplik Talepleri ve Bildirimler",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        if (pendingClaimsCount > 0) {
+                            Surface(
+                                modifier = Modifier.align(Alignment.TopEnd),
+                                shape = CircleShape,
+                                color = Color(0xFFFDE047)
+                            ) {
+                                Text(
+                                    text = pendingClaimsCount.toString(),
+                                    color = MaunCrimsonDark,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
                         }
                     }
                 }

@@ -102,6 +102,7 @@ import java.util.UUID
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateItemScreen(
+    isSaving: Boolean = false,
     onBack: () -> Unit,
     onSave: (LostItem) -> Unit
 ) {
@@ -119,7 +120,6 @@ fun CreateItemScreen(
     var locationDetail by rememberSaveable { mutableStateOf("") }
     var securityUnit by rememberSaveable { mutableStateOf("") }
     var verificationQuestion by rememberSaveable { mutableStateOf("") }
-    var verificationAnswer by rememberSaveable { mutableStateOf("") }
     var photoPath by rememberSaveable { mutableStateOf("") }
     var pendingCameraTempPath by rememberSaveable { mutableStateOf("") }
     var cameraPermissionDenied by rememberSaveable { mutableStateOf(false) }
@@ -690,7 +690,7 @@ fun CreateItemScreen(
                                 }
 
                                 Text(
-                                    text = "Telefon numaranızı herkese açık paylaşmadan eşyanın gerçek sahibini doğrulamak için bir soru ve gizli cevap belirleyin.",
+                                    text = "Telefon numaranızı herkese açık paylaşmadan eşyanın gerçek sahibini doğrulamak için bir soru belirleyin. Gelen yanıtlar yalnızca size iletilir ve onay/red kararını siz verirsiniz.",
                                     fontSize = 13.sp,
                                     color = MaunTextMuted,
                                     lineHeight = 19.sp
@@ -715,20 +715,9 @@ fun CreateItemScreen(
                                         errorMessage = null
                                     },
                                     label = { Text("Doğrulama Sorusu *") },
-                                    placeholder = { Text("Örn: Cüzdanın içindeki kartın rengi nedir?") },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-
-                                OutlinedTextField(
-                                    value = verificationAnswer,
-                                    onValueChange = {
-                                        verificationAnswer = it
-                                        errorMessage = null
-                                    },
-                                    label = { Text("Gizli Doğrulama Cevabı *") },
-                                    placeholder = { Text("İlan detayında gizli tutulur") },
-                                    singleLine = true,
+                                    placeholder = { Text("Örn: Cüzdanın içindeki kartın rengi veya ayırt edici işareti nedir?") },
+                                    minLines = 2,
+                                    maxLines = 3,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -788,7 +777,7 @@ fun CreateItemScreen(
                                 }
                                 HorizontalDivider(color = MaunBorder)
                                 SummaryRow("Doğrulama Sorusu", verificationQuestion.trim())
-                                SummaryRow("Gizli Cevap", "•••••••• (Korunuyor)")
+                                SummaryRow("Doğrulama Yöntemi", "Gelen yanıtı ilan sahibi inceleyip onaylar")
                             }
                         }
                     }
@@ -826,6 +815,7 @@ fun CreateItemScreen(
                     }
 
                     Button(
+                        enabled = !isSaving && !isProcessingPhoto,
                         onClick = {
                             when (step) {
                                 1 -> {
@@ -842,15 +832,11 @@ fun CreateItemScreen(
                                 }
 
                                 2 -> {
-                                    when {
-                                        verificationQuestion.trim().isEmpty() ->
-                                            errorMessage = "Lütfen bir doğrulama sorusu yazın."
-                                        verificationAnswer.trim().isEmpty() ->
-                                            errorMessage = "Lütfen doğrulama sorusunun gizli cevabını yazın."
-                                        else -> {
-                                            errorMessage = null
-                                            step = 3
-                                        }
+                                    if (verificationQuestion.trim().isEmpty()) {
+                                        errorMessage = "Lütfen bir doğrulama sorusu yazın."
+                                    } else {
+                                        errorMessage = null
+                                        step = 3
                                     }
                                 }
 
@@ -868,7 +854,6 @@ fun CreateItemScreen(
                                         locationDetail = locationDetail.trim(),
                                         status = selectedStatus,
                                         verificationQuestion = verificationQuestion.trim(),
-                                        verificationAnswer = verificationAnswer.trim(),
                                         securityUnit = if (selectedStatus == ItemStatus.AT_SECURITY) {
                                             securityUnit.trim()
                                         } else {
@@ -887,17 +872,31 @@ fun CreateItemScreen(
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
                     ) {
-                        Text(
-                            text = if (step < 3) "Devam Et" else "İlanı Yayınla",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = if (step < 3) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        if (isSaving && step == 3) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Yayınlanıyor...",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                text = if (step < 3) "Devam Et" else "İlanı Yayınla",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = if (step < 3) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 

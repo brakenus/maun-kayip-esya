@@ -1,55 +1,66 @@
 package com.brakenus.maunkayipesya.data
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
-import java.security.MessageDigest
-import java.util.Locale
-import java.util.UUID
 
 data class UserProfile(
-    val fullName: String,
-    val email: String,
-    val role: String
-)
-
-private data class StoredAccount(
+    val uid: String = "",
     val fullName: String,
     val email: String,
     val role: String,
-    val salt: String,
-    val passwordHash: String
+    val notificationsEnabled: Boolean = true
 )
 
 /**
- * Cihaz içi çoklu hesap destekli kalıcı kullanıcı oturumu yönetimi.
- * Parolalar düz metin yerine kullanıcıya özel tuz (salt) ile SHA-256 özeti olarak saklanır.
+ * Supabase Auth ile entegre, çevrimdışı açılış destekli kullanıcı oturumu yönetimi.
+ * Parola cihazda tutulmaz; yalnızca Supabase JWT erişim ve yenileme anahtarları saklanır.
  */
 class UserSessionRepository(context: Context) {
-    private val prefs = context.getSharedPreferences("maun_user_session", Context.MODE_PRIVATE)
-    private val trLocale = Locale.forLanguageTag("tr-TR")
+    private val prefs = context.applicationContext
+        .getSharedPreferences("maun_user_session", Context.MODE_PRIVATE)
 
     init {
-        ensureSeedAndMigrateLegacyAccount()
+        // Eski sürümlerden kalma düz metin şifre veya yerel hesap verilerini güvenlik gereği temizle
+        if (prefs.contains(KEY_LEGACY_PASSWORD)) {
+            prefs.edit().remove(KEY_LEGACY_PASSWORD).apply()
+        }
     }
 
     fun getCurrentUser(): UserProfile? {
         val isLoggedIn = prefs.getBoolean(KEY_LOGGED_IN, false)
         if (!isLoggedIn) return null
+        val uid = prefs.getString(KEY_UID, null) ?: return null
+        val accessToken = prefs.getString(KEY_ACCESS_TOKEN, null) ?: return null
+        if (uid.isBlank() || accessToken.isBlank()) return null
+
         val name = prefs.getString(KEY_NAME, null) ?: return null
         val email = prefs.getString(KEY_EMAIL, null) ?: return null
         val role = prefs.getString(KEY_ROLE, "MAUN Öğrencisi") ?: "MAUN Öğrencisi"
-        return UserProfile(fullName = name, email = email, role = role)
+        val notifEnabled = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+        return UserProfile(
+            uid = uid,
+            fullName = name,
+            email = email,
+            role = role,
+            notificationsEnabled = notifEnabled
+        )
     }
 
-    fun registerAndLogin(
+    fun getAccessToken(): String? = prefs.getString(KEY_ACCESS_TOKEN, null)?.takeIf { it.isNotBlank() }
+
+    fun getRefreshToken(): String? = prefs.getString(KEY_REFRESH_TOKEN, null)?.takeIf { it.isNotBlank() }
+
+    fun getSavedFcmToken(): String? = prefs.getString(KEY_FCM_TOKEN, null)?.takeIf { it.isNotBlank() }
+
+    fun isNotificationsEnabled(): Boolean = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+
+    suspend fun registerAndLogin(
         fullName: String,
         email: String,
         password: String,
         role: String
     ): Result<UserProfile> {
-        val cleanEmail = email.trim().lowercase(trLocale)
         val cleanName = fullName.trim()
+        val cleanEmail = email.trim()
         if (cleanName.length < 3) {
             return Result.failure(IllegalArgumentException("Lütfen adınızı ve soyadınızı eksiksiz girin."))
         }
@@ -60,183 +71,132 @@ class UserSessionRepository(context: Context) {
             return Result.failure(IllegalArgumentException("Şifre en az 6 karakter olmalıdır."))
         }
 
-        val accounts = loadAccounts().toMutableList()
-        if (accounts.any { it.email.equals(cleanEmail, ignoreCase = true) }) {
-            return Result.failure(
-                IllegalArgumentException("Bu e-posta adresiyle kayıtlı bir hesap zaten var. Giriş yapabilirsiniz.")
-            )
+        return SupabaseClient.signUp(
+            fullName = cleanName,
+            email = cleanEmail,
+            password = password,
+            role = role
+        ).map { session ->
+            saveSession(session)
+            syncCachedFcmTokenIfPresent(session.accessToken, session.userId)
+            session.toUserProfile()
         }
-
-        val salt = UUID.randomUUID().toString()
-        val hash = hashPassword(password = password, salt = salt)
-        accounts.add(
-            StoredAccount(
-                fullName = cleanName,
-                email = cleanEmail,
-                role = role,
-                salt = salt,
-                passwordHash = hash
-            )
-        )
-        saveAccounts(accounts)
-
-        val profile = UserProfile(fullName = cleanName, email = cleanEmail, role = role)
-        saveActiveSession(profile)
-        return Result.success(profile)
     }
 
-    fun login(email: String, password: String): Result<UserProfile> {
-        val cleanEmail = email.trim().lowercase(trLocale)
-        val accounts = loadAccounts()
-        val matchedAccount = accounts.firstOrNull { it.email.equals(cleanEmail, ignoreCase = true) }
-            ?: return Result.failure(
-                IllegalArgumentException("Bu e-posta ile kayıtlı hesap bulunamadı. Lütfen önce kayıt olun.")
-            )
-
-        val computedHash = hashPassword(password = password, salt = matchedAccount.salt)
-        if (computedHash != matchedAccount.passwordHash) {
-            return Result.failure(IllegalArgumentException("Şifre hatalı. Lütfen tekrar deneyin."))
+    suspend fun login(email: String, password: String): Result<UserProfile> {
+        return SupabaseClient.signIn(email = email, password = password).map { session ->
+            saveSession(session)
+            syncCachedFcmTokenIfPresent(session.accessToken, session.userId)
+            session.toUserProfile()
         }
-
-        val profile = UserProfile(
-            fullName = matchedAccount.fullName,
-            email = matchedAccount.email,
-            role = matchedAccount.role
-        )
-        saveActiveSession(profile)
-        return Result.success(profile)
     }
 
-    fun logout() {
-        prefs.edit().putBoolean(KEY_LOGGED_IN, false).apply()
+    /**
+     * Bir Supabase isteğini mevcut JWT ile çalıştırır; 401 (süre dolumu) alırsa refresh_token
+     * ile oturumu sessizce yenileyip isteği bir kez daha dener.
+     */
+    suspend fun <T> withValidToken(block: suspend (accessToken: String) -> Result<T>): Result<T> {
+        val currentToken = getAccessToken()
+            ?: return Result.failure(UnauthorizedException("Oturum bulunamadı. Lütfen giriş yapın."))
+
+        val firstAttempt = block(currentToken)
+        if (firstAttempt.isSuccess) return firstAttempt
+
+        val failure = firstAttempt.exceptionOrNull()
+        if (failure is UnauthorizedException) {
+            val refresh = getRefreshToken() ?: return firstAttempt
+            val refreshed = SupabaseClient.refreshSession(refresh)
+            if (refreshed.isSuccess) {
+                val (newAccess, newRefresh) = refreshed.getOrThrow()
+                prefs.edit()
+                    .putString(KEY_ACCESS_TOKEN, newAccess)
+                    .putString(KEY_REFRESH_TOKEN, newRefresh)
+                    .apply()
+                return block(newAccess)
+            }
+        }
+        return firstAttempt
     }
 
-    private fun saveActiveSession(profile: UserProfile) {
+    suspend fun updateNotificationsEnabled(enabled: Boolean): Result<UserProfile> {
+        val user = getCurrentUser()
+            ?: return Result.failure(UnauthorizedException("Oturum açık değil."))
+        prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()
+        val updatedProfile = user.copy(notificationsEnabled = enabled)
+
+        val fields = org.json.JSONObject().apply {
+            put("notifications_enabled", enabled)
+        }
+        withValidToken { token ->
+            SupabaseClient.updateProfileField(token, user.uid, fields)
+        }
+        return Result.success(updatedProfile)
+    }
+
+    suspend fun saveAndSyncFcmToken(fcmToken: String) {
+        if (fcmToken.isBlank()) return
+        prefs.edit().putString(KEY_FCM_TOKEN, fcmToken).apply()
+        val user = getCurrentUser() ?: return
+        val fields = org.json.JSONObject().apply { put("fcm_token", fcmToken) }
+        withValidToken { token ->
+            SupabaseClient.updateProfileField(token, user.uid, fields)
+        }
+    }
+
+    suspend fun logout() {
+        val token = getAccessToken()
+        val uid = getCurrentUser()?.uid
+        if (!token.isNullOrBlank() && !uid.isNullOrBlank()) {
+            // Çıkış yaparken bu cihazın bildirim token'ını profil kaydından temizle
+            val fields = org.json.JSONObject().apply { put("fcm_token", org.json.JSONObject.NULL) }
+            runCatching { SupabaseClient.updateProfileField(token, uid, fields) }
+            SupabaseClient.signOut(token)
+        }
         prefs.edit()
-            .putBoolean(KEY_LOGGED_IN, true)
-            .putString(KEY_NAME, profile.fullName)
-            .putString(KEY_EMAIL, profile.email)
-            .putString(KEY_ROLE, profile.role)
+            .putBoolean(KEY_LOGGED_IN, false)
+            .remove(KEY_UID)
+            .remove(KEY_ACCESS_TOKEN)
+            .remove(KEY_REFRESH_TOKEN)
             .apply()
     }
 
-    private fun ensureSeedAndMigrateLegacyAccount() {
-        val accounts = loadAccounts().toMutableList()
-        var changed = false
-
-        // Eski sürümden kalan düz metin şifre varsa tuzlanmış SHA-256'ya taşı ve düz metni sil
-        val legacyEmail = prefs.getString(KEY_EMAIL, null)?.trim()?.lowercase(trLocale)
-        val legacyPassword = prefs.getString(KEY_LEGACY_PASSWORD, null)
-        if (!legacyEmail.isNullOrBlank() && !legacyPassword.isNullOrBlank()) {
-            if (accounts.none { it.email.equals(legacyEmail, ignoreCase = true) }) {
-                val salt = UUID.randomUUID().toString()
-                accounts.add(
-                    StoredAccount(
-                        fullName = prefs.getString(KEY_NAME, null) ?: deriveNameFromEmail(legacyEmail),
-                        email = legacyEmail,
-                        role = prefs.getString(KEY_ROLE, "MAUN Öğrencisi") ?: "MAUN Öğrencisi",
-                        salt = salt,
-                        passwordHash = hashPassword(legacyPassword, salt)
-                    )
-                )
-                changed = true
-            }
-            prefs.edit().remove(KEY_LEGACY_PASSWORD).apply()
-        }
-
-        // Play Console inceleme hesabı ve örnek kampüs danışma hesabı
-        val seededDefaults = listOf(
-            Triple("Test Öğrenci", "test.ogrenci@alparslan.edu.tr", "MAUN Öğrencisi"),
-            Triple("Merkezi Kütüphane Danışma", "danisma.kutuphane@alparslan.edu.tr", "Danışma / Güvenlik")
-        )
-        seededDefaults.forEach { (name, email, role) ->
-            if (accounts.none { it.email.equals(email, ignoreCase = true) }) {
-                val salt = UUID.randomUUID().toString()
-                accounts.add(
-                    StoredAccount(
-                        fullName = name,
-                        email = email,
-                        role = role,
-                        salt = salt,
-                        passwordHash = hashPassword("Maun1234", salt)
-                    )
-                )
-                changed = true
-            }
-        }
-
-        if (changed) {
-            saveAccounts(accounts)
-        }
+    private suspend fun syncCachedFcmTokenIfPresent(accessToken: String, uid: String) {
+        val token = getSavedFcmToken() ?: return
+        val fields = org.json.JSONObject().apply { put("fcm_token", token) }
+        runCatching { SupabaseClient.updateProfileField(accessToken, uid, fields) }
     }
 
-    private fun loadAccounts(): List<StoredAccount> {
-        val raw = prefs.getString(KEY_ACCOUNTS_JSON, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList {
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    val email = obj.optString("email")
-                    val salt = obj.optString("salt")
-                    val hash = obj.optString("passwordHash")
-                    if (email.isNotBlank() && salt.isNotBlank() && hash.isNotBlank()) {
-                        add(
-                            StoredAccount(
-                                fullName = obj.optString("fullName", deriveNameFromEmail(email)),
-                                email = email,
-                                role = obj.optString("role", "MAUN Öğrencisi"),
-                                salt = salt,
-                                passwordHash = hash
-                            )
-                        )
-                    }
-                }
-            }
-        }.getOrDefault(emptyList())
+    private fun saveSession(session: SupabaseAuthSession) {
+        prefs.edit()
+            .putBoolean(KEY_LOGGED_IN, true)
+            .putString(KEY_UID, session.userId)
+            .putString(KEY_NAME, session.fullName)
+            .putString(KEY_EMAIL, session.email)
+            .putString(KEY_ROLE, session.role)
+            .putBoolean(KEY_NOTIFICATIONS_ENABLED, session.notificationsEnabled)
+            .putString(KEY_ACCESS_TOKEN, session.accessToken)
+            .putString(KEY_REFRESH_TOKEN, session.refreshToken)
+            .apply()
     }
 
-    private fun saveAccounts(accounts: List<StoredAccount>) {
-        val array = JSONArray()
-        accounts.forEach { acc ->
-            array.put(
-                JSONObject().apply {
-                    put("fullName", acc.fullName)
-                    put("email", acc.email)
-                    put("role", acc.role)
-                    put("salt", acc.salt)
-                    put("passwordHash", acc.passwordHash)
-                }
-            )
-        }
-        prefs.edit().putString(KEY_ACCOUNTS_JSON, array.toString()).apply()
-    }
-
-    private fun hashPassword(password: String, salt: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val bytes = digest.digest("$salt:$password".toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
-    }
-
-    private fun deriveNameFromEmail(email: String): String {
-        val prefix = email.substringBefore("@")
-            .replace(".", " ")
-            .replace("_", " ")
-            .trim()
-        if (prefix.isEmpty()) return "MAUN Kullanıcısı"
-        return prefix.split(" ")
-            .filter { it.isNotBlank() }
-            .joinToString(" ") { part ->
-                part.replaceFirstChar { it.titlecase(trLocale) }
-            }
-    }
+    private fun SupabaseAuthSession.toUserProfile(): UserProfile = UserProfile(
+        uid = userId,
+        fullName = fullName,
+        email = email,
+        role = role,
+        notificationsEnabled = notificationsEnabled
+    )
 
     private companion object {
         const val KEY_LOGGED_IN = "is_logged_in"
+        const val KEY_UID = "user_uid"
         const val KEY_NAME = "user_name"
         const val KEY_EMAIL = "user_email"
-        const val KEY_LEGACY_PASSWORD = "user_password"
         const val KEY_ROLE = "user_role"
-        const val KEY_ACCOUNTS_JSON = "registered_accounts_v2"
+        const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
+        const val KEY_ACCESS_TOKEN = "supabase_access_token"
+        const val KEY_REFRESH_TOKEN = "supabase_refresh_token"
+        const val KEY_FCM_TOKEN = "fcm_device_token"
+        const val KEY_LEGACY_PASSWORD = "user_password"
     }
 }

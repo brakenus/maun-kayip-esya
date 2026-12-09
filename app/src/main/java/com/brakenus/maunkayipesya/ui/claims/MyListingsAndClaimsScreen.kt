@@ -93,16 +93,25 @@ fun MyListingsAndClaimsScreen(
 ) {
     var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
 
-    val myItems = remember(allItems, currentUser.email) {
-        allItems.filter { it.ownerEmail.equals(currentUser.email, ignoreCase = true) }
+    val myItems = remember(allItems, currentUser.uid, currentUser.email) {
+        allItems.filter {
+            (it.ownerId.isNotBlank() && it.ownerId == currentUser.uid) ||
+                it.ownerEmail.equals(currentUser.email, ignoreCase = true)
+        }
     }
     val myItemIds = remember(myItems) { myItems.map { it.id }.toSet() }
 
-    val incomingClaims = remember(allClaims, myItemIds) {
-        allClaims.filter { it.itemId in myItemIds }
+    val incomingClaims = remember(allClaims, myItemIds, currentUser.uid) {
+        allClaims.filter {
+            it.itemId in myItemIds ||
+                (it.itemOwnerId.isNotBlank() && it.itemOwnerId == currentUser.uid)
+        }
     }
-    val outgoingClaims = remember(allClaims, currentUser.email) {
-        allClaims.filter { it.claimantEmail.equals(currentUser.email, ignoreCase = true) }
+    val outgoingClaims = remember(allClaims, currentUser.uid, currentUser.email) {
+        allClaims.filter {
+            (it.claimantId.isNotBlank() && it.claimantId == currentUser.uid) ||
+                it.claimantEmail.equals(currentUser.email, ignoreCase = true)
+        }
     }
 
     val pendingIncomingCount = remember(incomingClaims) {
@@ -376,32 +385,21 @@ private fun IncomingClaimCard(
                         fontWeight = FontWeight.Bold,
                         color = MaunTextDark
                     )
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (claim.isAnswerMatch) StatusSecurityBg else MaunRoseSoft
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.VerifiedUser,
-                                contentDescription = null,
-                                tint = if (claim.isAnswerMatch) StatusSecurityText else MaunCrimson,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (claim.isAnswerMatch) {
-                                    "Gizli cevabınızla birebir eşleşiyor"
-                                } else {
-                                    "Gizli cevabınızdan farklı"
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (claim.isAnswerMatch) StatusSecurityText else MaunCrimson
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = null,
+                            tint = MaunCrimson,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Yanıtı değerlendirip Onayla veya Reddet kararı verebilirsiniz.",
+                            fontSize = 11.sp,
+                            color = MaunTextMuted
+                        )
                     }
 
                     if (claim.contactNote.isNotBlank()) {
