@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
@@ -44,7 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,15 +67,17 @@ import com.brakenus.maunkayipesya.ui.theme.MaunTextMuted
 @Composable
 fun ProfileScreen(
     user: UserProfile,
-    totalItemsCount: Int,
+    myItemsCount: Int,
+    pendingClaimsCount: Int,
     onOpenMyListings: () -> Unit,
+    onOpenClaims: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var notificationsEnabled by remember { mutableStateOf(true) }
-    var dialogTitle by remember { mutableStateOf<String?>(null) }
-    var dialogMessage by remember { mutableStateOf<String?>(null) }
-    var showLogoutConfirm by remember { mutableStateOf(false) }
+    var notificationsEnabled by rememberSaveable { mutableStateOf(true) }
+    var dialogTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    var dialogMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
 
     if (dialogTitle != null && dialogMessage != null) {
         AlertDialog(
@@ -219,8 +222,20 @@ fun ProfileScreen(
             Column {
                 ProfileMenuRow(
                     icon = Icons.AutoMirrored.Rounded.ReceiptLong,
-                    title = "İlanlarım ($totalItemsCount)",
+                    title = "İlanlarım ($myItemsCount)",
                     onClick = onOpenMyListings
+                )
+                HorizontalDivider(color = MaunBorder, modifier = Modifier.padding(horizontal = 16.dp))
+
+                ProfileMenuRow(
+                    icon = Icons.AutoMirrored.Rounded.FactCheck,
+                    title = if (pendingClaimsCount > 0) {
+                        "Sahiplik Talepleri ($pendingClaimsCount Bekleyen)"
+                    } else {
+                        "Sahiplik Talepleri"
+                    },
+                    badgeCount = pendingClaimsCount,
+                    onClick = onOpenClaims
                 )
                 HorizontalDivider(color = MaunBorder, modifier = Modifier.padding(horizontal = 16.dp))
 
@@ -284,8 +299,8 @@ fun ProfileScreen(
                     icon = Icons.Rounded.Info,
                     title = "Hakkında",
                     onClick = {
-                        dialogTitle = "MAUN Kayıp Eşya • v0.2.0"
-                        dialogMessage = "Muş Alparslan Üniversitesi kampüsü için geliştirilen merkezi kayıp ve bulunan eşya takip mobil uygulaması."
+                        dialogTitle = "MAUN Kayıp Eşya • v0.3.0"
+                        dialogMessage = "Muş Alparslan Üniversitesi kampüsü için geliştirilen merkezi kayıp ve bulunan eşya takip mobil uygulaması. Kamera destekli fotoğraflı ilan, sahiplik talebi onayı ve çevrimdışı çalışma özelliklerini içerir."
                     }
                 )
             }
@@ -325,6 +340,7 @@ fun ProfileScreen(
 private fun ProfileMenuRow(
     icon: ImageVector,
     title: String,
+    badgeCount: Int = 0,
     onClick: () -> Unit
 ) {
     Row(
@@ -355,6 +371,21 @@ private fun ProfileMenuRow(
             color = MaunTextDark,
             modifier = Modifier.weight(1f)
         )
+        if (badgeCount > 0) {
+            Surface(
+                shape = CircleShape,
+                color = MaunCrimson,
+                modifier = Modifier.padding(end = 6.dp)
+            ) {
+                Text(
+                    text = badgeCount.toString(),
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+        }
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,

@@ -69,9 +69,11 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     items: List<LostItem>,
+    pendingClaimsCount: Int = 0,
     onAddClick: () -> Unit,
     onItemClick: (LostItem) -> Unit,
     onSeeAllClick: () -> Unit,
+    onOpenClaims: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -99,13 +101,23 @@ fun HomeScreen(
             title = { Text("Kampüs Bildirimleri", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Şu anda kampüste ${items.count { it.status != ItemStatus.DELIVERED }} aktif kayıp/bulunan ilanı bulunuyor. " +
-                        "Eşyanızla eşleşen bir ilan olduğunda doğrulama sorusuyla hemen talep oluşturabilirsiniz."
+                    "Şu anda kampüste ${items.count { it.status != ItemStatus.DELIVERED }} aktif kayıp/bulunan ilanı ve " +
+                        "ilanlarınıza gelen $pendingClaimsCount bekleyen sahiplik talebi bulunuyor."
                 )
             },
             confirmButton = {
+                TextButton(
+                    onClick = {
+                        showNotificationsInfo = false
+                        onOpenClaims()
+                    }
+                ) {
+                    Text("Talepleri Gör", color = MaunCrimson, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
                 TextButton(onClick = { showNotificationsInfo = false }) {
-                    Text("Tamam", color = MaunCrimson, fontWeight = FontWeight.Bold)
+                    Text("Kapat")
                 }
             }
         )
@@ -123,8 +135,15 @@ fun HomeScreen(
             item {
                 HeroHeaderWithSearch(
                     searchQuery = searchQuery,
+                    pendingClaimsCount = pendingClaimsCount,
                     onSearchChange = { searchQuery = it },
-                    onNotificationClick = { showNotificationsInfo = true },
+                    onNotificationClick = {
+                        if (pendingClaimsCount > 0) {
+                            onOpenClaims()
+                        } else {
+                            showNotificationsInfo = true
+                        }
+                    },
                     onClearFilters = {
                         searchQuery = ""
                         selectedStatusName = ""
@@ -242,6 +261,7 @@ fun HomeScreen(
 @Composable
 private fun HeroHeaderWithSearch(
     searchQuery: String,
+    pendingClaimsCount: Int,
     onSearchChange: (String) -> Unit,
     onNotificationClick: () -> Unit,
     onClearFilters: () -> Unit
@@ -301,16 +321,33 @@ private fun HeroHeaderWithSearch(
                     )
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.16f)
-                ) {
-                    IconButton(onClick = onNotificationClick) {
-                        Icon(
-                            imageVector = Icons.Rounded.NotificationsNone,
-                            contentDescription = "Bildirimler",
-                            tint = Color.White
-                        )
+                Box {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.16f)
+                    ) {
+                        IconButton(onClick = onNotificationClick) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsNone,
+                                contentDescription = "Sahiplik Talepleri ve Bildirimler",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                    if (pendingClaimsCount > 0) {
+                        Surface(
+                            modifier = Modifier.align(Alignment.TopEnd),
+                            shape = CircleShape,
+                            color = Color(0xFFFDE047)
+                        ) {
+                            Text(
+                                text = pendingClaimsCount.toString(),
+                                color = MaunCrimsonDark,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
                     }
                 }
             }

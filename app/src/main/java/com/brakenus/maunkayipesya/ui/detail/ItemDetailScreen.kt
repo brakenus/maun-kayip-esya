@@ -1,6 +1,7 @@
 package com.brakenus.maunkayipesya.ui.detail
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,11 +22,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -36,8 +40,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -49,7 +55,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,34 +69,52 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.brakenus.maunkayipesya.data.UserProfile
 import com.brakenus.maunkayipesya.data.rememberSavedItemPhoto
+import com.brakenus.maunkayipesya.model.ClaimStatus
+import com.brakenus.maunkayipesya.model.ItemClaim
 import com.brakenus.maunkayipesya.model.ItemStatus
 import com.brakenus.maunkayipesya.model.LostItem
+import com.brakenus.maunkayipesya.ui.claims.ClaimStatusBadge
 import com.brakenus.maunkayipesya.ui.components.StatusBadge
 import com.brakenus.maunkayipesya.ui.components.categoryIcon
 import com.brakenus.maunkayipesya.ui.theme.MaunBackground
+import com.brakenus.maunkayipesya.ui.theme.MaunBorder
 import com.brakenus.maunkayipesya.ui.theme.MaunCrimson
 import com.brakenus.maunkayipesya.ui.theme.MaunCrimsonDark
+import com.brakenus.maunkayipesya.ui.theme.MaunRoseSoft
 import com.brakenus.maunkayipesya.ui.theme.MaunTextDark
 import com.brakenus.maunkayipesya.ui.theme.MaunTextMuted
+import com.brakenus.maunkayipesya.ui.theme.StatusFoundBg
+import com.brakenus.maunkayipesya.ui.theme.StatusFoundText
 import com.brakenus.maunkayipesya.ui.theme.StatusSecurityBg
 import com.brakenus.maunkayipesya.ui.theme.StatusSecurityText
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ItemDetailScreen(
     item: LostItem,
-    canManageItem: Boolean,
+    currentUser: UserProfile,
+    claimsForItem: List<ItemClaim>,
     onBack: () -> Unit,
+    onSubmitClaim: (answer: String, contactNote: String) -> String?,
+    onApproveClaim: (ItemClaim) -> Unit,
+    onRejectClaim: (ItemClaim) -> Unit,
     onMarkDelivered: (String) -> Unit,
     onDelete: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var userAnswer by remember(item.id) { mutableStateOf("") }
-    var verificationState by remember(item.id) { mutableStateOf<Boolean?>(null) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var showFullPhotoDialog by remember { mutableStateOf(false) }
+    val isOwner = item.ownerEmail.equals(currentUser.email, ignoreCase = true)
+    val myLatestClaim = claimsForItem.firstOrNull {
+        it.claimantEmail.equals(currentUser.email, ignoreCase = true)
+    }
+
+    var userAnswer by rememberSaveable(item.id) { mutableStateOf("") }
+    var contactNote by rememberSaveable(item.id) { mutableStateOf("") }
+    var claimError by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var showFullPhotoDialog by rememberSaveable { mutableStateOf(false) }
+
     val photoBitmap = rememberSavedItemPhoto(item.photoPath)
 
     if (showFullPhotoDialog && photoBitmap != null) {
@@ -136,7 +160,7 @@ fun ItemDetailScreen(
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("İlanı Sil", fontWeight = FontWeight.Bold) },
-            text = { Text("Bu ilanı kalıcı olarak silmek istediğinize emin misiniz?") },
+            text = { Text("Bu ilanı ve bağlı sahiplik taleplerini kalıcı olarak silmek istediğinize emin misiniz?") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -183,7 +207,9 @@ fun ItemDetailScreen(
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, shareText)
                             }
-                            context.startActivity(Intent.createChooser(intent, "İlanı Paylaş"))
+                            runCatching {
+                                context.startActivity(Intent.createChooser(intent, "İlanı Paylaş"))
+                            }
                         }
                     ) {
                         Icon(
@@ -192,7 +218,7 @@ fun ItemDetailScreen(
                             tint = Color.White
                         )
                     }
-                    if (canManageItem) {
+                    if (isOwner) {
                         IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
@@ -214,7 +240,7 @@ fun ItemDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Görsel Hero Kartı (Kamera/Galeri fotoğrafı varsa gerçek fotoğraf, yoksa kurumsal ikon)
+            // Görsel Hero Kartı
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -335,6 +361,26 @@ fun ItemDetailScreen(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = MaunCrimson,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = if (isOwner) {
+                            "İlan Sahibi: Siz (${item.ownerName.ifBlank { currentUser.fullName }})"
+                        } else {
+                            "İlan Sahibi: ${item.ownerName.ifBlank { "MAUN Kullanıcısı" }}"
+                        },
+                        fontSize = 13.sp,
+                        color = MaunTextDark,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
                         imageVector = Icons.Rounded.CalendarToday,
                         contentDescription = null,
                         tint = MaunCrimson,
@@ -408,153 +454,394 @@ fun ItemDetailScreen(
                 }
             }
 
-            if (item.status == ItemStatus.DELIVERED) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = StatusSecurityBg)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            when {
+                item.status == ItemStatus.DELIVERED -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = StatusSecurityBg)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = StatusSecurityText,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Column {
-                            Text(
-                                text = "Eşya Teslim Edildi",
-                                fontWeight = FontWeight.Bold,
-                                color = StatusSecurityText,
-                                fontSize = 15.sp
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = StatusSecurityText,
+                                modifier = Modifier.size(28.dp)
                             )
-                            Text(
-                                text = "Sahiplik doğrulaması tamamlandı ve ilan kapatıldı.",
-                                fontSize = 13.sp,
-                                color = MaunTextDark
-                            )
+                            Column {
+                                Text(
+                                    text = "Eşya Teslim Edildi",
+                                    fontWeight = FontWeight.Bold,
+                                    color = StatusSecurityText,
+                                    fontSize = 15.sp
+                                )
+                                Text(
+                                    text = "Sahiplik doğrulaması onaylandı ve ilan kapatıldı.",
+                                    fontSize = 13.sp,
+                                    color = MaunTextDark
+                                )
+                            }
                         }
                     }
                 }
-            } else {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+
+                isOwner -> {
+                    OwnerClaimManagementCard(
+                        item = item,
+                        claims = claimsForItem,
+                        onApproveClaim = onApproveClaim,
+                        onRejectClaim = onRejectClaim,
+                        onMarkDelivered = { onMarkDelivered(item.id) }
+                    )
+                }
+
+                myLatestClaim != null && myLatestClaim.status != ClaimStatus.REJECTED -> {
+                    ClaimStatusSummaryCard(claim = myLatestClaim)
+                }
+
+                else -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.VerifiedUser,
-                                contentDescription = null,
-                                tint = StatusSecurityText
-                            )
-                            Text(
-                                text = "Sahiplik Doğrulama Sorusu",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = MaunTextDark
-                            )
-                        }
-
-                        Text(
-                            text = item.verificationQuestion,
-                            fontSize = 14.sp,
-                            color = MaunTextDark,
-                            lineHeight = 20.sp
-                        )
-
-                        OutlinedTextField(
-                            value = userAnswer,
-                            onValueChange = {
-                                userAnswer = it
-                                verificationState = null
-                            },
-                            placeholder = { Text("Yanıtınız") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xFFFAFAFA),
-                                unfocusedContainerColor = Color(0xFFFAFAFA)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Button(
-                            onClick = {
-                                val trLocale = Locale.forLanguageTag("tr-TR")
-                                val expected = item.verificationAnswer.trim().lowercase(trLocale)
-                                val actual = userAnswer.trim().lowercase(trLocale)
-                                verificationState = expected.isNotEmpty() && actual == expected
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
-                        ) {
-                            Text(
-                                text = "Sahipliği Doğrula",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        when (verificationState) {
-                            true -> {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = StatusSecurityBg,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = "Doğrulama başarılı! Eşya eşleşmesi onaylandı.",
-                                            color = StatusSecurityText,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.sp
-                                        )
-                                        Button(
-                                            onClick = { onMarkDelivered(item.id) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = StatusSecurityText
-                                            )
-                                        ) {
-                                            Text("Teslim Edildi Olarak İşaretle")
-                                        }
-                                    }
-                                }
-                            }
-
-                            false -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = StatusSecurityText
+                                )
                                 Text(
-                                    text = "Yanıt eşleşmedi. Lütfen tekrar kontrol edin.",
-                                    color = MaunCrimson,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
+                                    text = "Sahiplik Doğrulama Talebi",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = MaunTextDark
                                 )
                             }
 
-                            null -> Unit
+                            if (myLatestClaim?.status == ClaimStatus.REJECTED) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaunRoseSoft,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Önceki talebiniz ilan sahibi tarafından reddedildi. Bilgilerinizi gözden geçirip yeni talep gönderebilirsiniz.",
+                                        color = MaunCrimsonDark,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = item.verificationQuestion,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaunTextDark,
+                                lineHeight = 20.sp
+                            )
+
+                            Text(
+                                text = "Yanıtınız yalnızca ilan sahibine iletilir; kişisel telefon numaranız herkese açık paylaşılmaz.",
+                                fontSize = 12.sp,
+                                color = MaunTextMuted,
+                                lineHeight = 17.sp
+                            )
+
+                            OutlinedTextField(
+                                value = userAnswer,
+                                onValueChange = {
+                                    userAnswer = it
+                                    claimError = null
+                                },
+                                label = { Text("Doğrulama Yanıtınız *") },
+                                placeholder = { Text("Soruya ait yanıtınızı yazın") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xFFFAFAFA),
+                                    unfocusedContainerColor = Color(0xFFFAFAFA)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = contactNote,
+                                onValueChange = { contactNote = it },
+                                label = { Text("Teslim / Buluşma Notu (Opsiyonel)") },
+                                placeholder = { Text("Örn: Kütüphane giriş danışmasından alabilirim") },
+                                maxLines = 3,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xFFFAFAFA),
+                                    unfocusedContainerColor = Color(0xFFFAFAFA)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            if (claimError != null) {
+                                Text(
+                                    text = claimError!!,
+                                    color = MaunCrimson,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    val cleanAnswer = userAnswer.trim()
+                                    if (cleanAnswer.isEmpty()) {
+                                        claimError = "Lütfen doğrulama sorusunun yanıtını yazın."
+                                    } else {
+                                        val err = onSubmitClaim(cleanAnswer, contactNote.trim())
+                                        if (err != null) {
+                                            claimError = err
+                                        } else {
+                                            userAnswer = ""
+                                            contactNote = ""
+                                            claimError = null
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Sahiplik Talebi Gönder",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerClaimManagementCard(
+    item: LostItem,
+    claims: List<ItemClaim>,
+    onApproveClaim: (ItemClaim) -> Unit,
+    onRejectClaim: (ItemClaim) -> Unit,
+    onMarkDelivered: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.VerifiedUser,
+                    contentDescription = null,
+                    tint = MaunCrimson
+                )
+                Text(
+                    text = "İlan Yönetimi ve Gelen Talepler (${claims.size})",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = MaunTextDark
+                )
+            }
+
+            Text(
+                text = "Doğrulama Sorunuz: ${item.verificationQuestion}",
+                fontSize = 13.sp,
+                color = MaunTextMuted
+            )
+
+            if (claims.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaunBackground,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Bu ilan için henüz gelen bir sahiplik talebi yok. Bir öğrenci talep gönderdiğinde burada onaylayabilir veya reddedebilirsiniz.",
+                        fontSize = 13.sp,
+                        color = MaunTextMuted,
+                        modifier = Modifier.padding(12.dp),
+                        lineHeight = 18.sp
+                    )
+                }
+            } else {
+                claims.forEach { claim ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaunBackground,
+                        border = BorderStroke(1.dp, MaunBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${claim.claimantName} (${claim.claimantRole})",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaunTextDark
+                                )
+                                ClaimStatusBadge(status = claim.status)
+                            }
+                            Text(
+                                text = "Verilen Yanıt: \"${claim.answerText}\"",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaunTextDark
+                            )
+                            Text(
+                                text = if (claim.isAnswerMatch) {
+                                    "✓ Gizli cevabınızla eşleşiyor"
+                                } else {
+                                    "! Gizli cevabınızdan farklı"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (claim.isAnswerMatch) StatusSecurityText else MaunCrimson
+                            )
+                            if (claim.contactNote.isNotBlank()) {
+                                Text(
+                                    text = "Not: ${claim.contactNote}",
+                                    fontSize = 12.sp,
+                                    color = MaunTextMuted
+                                )
+                            }
+
+                            if (claim.status == ClaimStatus.PENDING) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { onRejectClaim(claim) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, MaunCrimson)
+                                    ) {
+                                        Text("Reddet", color = MaunCrimson, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Button(
+                                        onClick = { onApproveClaim(claim) },
+                                        modifier = Modifier.weight(1.3f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = StatusSecurityText)
+                                    ) {
+                                        Text("Onayla & Teslim Et", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaunBorder)
+
+            OutlinedButton(
+                onClick = onMarkDelivered,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, StatusSecurityText)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = StatusSecurityText,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Eşyayı Teslim Edildi Olarak İşaretle",
+                    color = StatusSecurityText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClaimStatusSummaryCard(claim: ItemClaim) {
+    val isApproved = claim.status == ClaimStatus.APPROVED
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isApproved) StatusSecurityBg else StatusFoundBg
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = if (isApproved) Icons.Rounded.CheckCircle else Icons.Rounded.HourglassTop,
+                contentDescription = null,
+                tint = if (isApproved) StatusSecurityText else StatusFoundText,
+                modifier = Modifier.size(28.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = if (isApproved) "Sahiplik Talebiniz Onaylandı" else "Sahiplik Talebiniz İnceleniyor",
+                    fontWeight = FontWeight.Bold,
+                    color = if (isApproved) StatusSecurityText else StatusFoundText,
+                    fontSize = 15.sp
+                )
+                Text(
+                    text = if (isApproved) {
+                        "İlan sahibi doğrulama yanıtınızı onayladı. Eşyayı belirtilen konum veya danışma biriminden teslim alabilirsiniz."
+                    } else {
+                        "Gönderdiğiniz yanıt (\"${claim.answerText}\") ilan sahibine iletildi. Onaylandığında durumunuz Profil → Sahiplik Talepleri bölümünde güncellenir."
+                    },
+                    fontSize = 13.sp,
+                    color = MaunTextDark,
+                    lineHeight = 18.sp
+                )
             }
         }
     }

@@ -25,6 +25,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,12 +37,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.brakenus.maunkayipesya.data.ClaimRepository
 import com.brakenus.maunkayipesya.data.ItemRepository
+import com.brakenus.maunkayipesya.data.LocalJsonClaimRepository
 import com.brakenus.maunkayipesya.data.LocalJsonItemRepository
 import com.brakenus.maunkayipesya.data.UserSessionRepository
+import com.brakenus.maunkayipesya.model.ClaimStatus
+import com.brakenus.maunkayipesya.model.ItemClaim
 import com.brakenus.maunkayipesya.model.ItemStatus
 import com.brakenus.maunkayipesya.ui.auth.AuthScreen
 import com.brakenus.maunkayipesya.ui.auth.WelcomeScreen
+import com.brakenus.maunkayipesya.ui.claims.MyListingsAndClaimsScreen
 import com.brakenus.maunkayipesya.ui.components.OfflineStatusBanner
 import com.brakenus.maunkayipesya.ui.components.OfflineWarningDialog
 import com.brakenus.maunkayipesya.ui.create.CreateItemScreen
@@ -58,6 +64,10 @@ import com.brakenus.maunkayipesya.ui.theme.MaunRoseSoft
 import com.brakenus.maunkayipesya.ui.theme.MaunTextMuted
 import com.brakenus.maunkayipesya.util.rememberConnectivityState
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
     HOME("Ana Sayfa", Icons.Rounded.Home),
@@ -70,19 +80,22 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
 private const val OVERLAY_NONE = "NONE"
 private const val OVERLAY_CREATE = "CREATE"
 private const val OVERLAY_DETAIL = "DETAIL"
+private const val OVERLAY_MY_LISTINGS = "MY_LISTINGS"
 
 /**
  * Uygulamanın tek Activity giriş noktası.
- * Splash → Karşılama / Giriş-Kayıt → 5 Sekmeli Ana Uygulama akışını,
- * ekran döndürme durum korumasını (rememberSaveable) ve canlı çevrimdışı uyarısını yönetir.
+ * Splash → Karşılama / Giriş-Kayıt → 5 Sekmeli Ana Uygulama + Sahiplik Talepleri,
+ * ekran döndürme durum koruması (rememberSaveable) ve canlı çevrimdışı uyarısını yönetir.
  */
 class MainActivity : ComponentActivity() {
     private lateinit var repository: ItemRepository
+    private lateinit var claimRepository: ClaimRepository
     private lateinit var sessionRepository: UserSessionRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = LocalJsonItemRepository(applicationContext)
+        claimRepository = LocalJsonClaimRepository(applicationContext)
         sessionRepository = UserSessionRepository(applicationContext)
 
         enableEdgeToEdge()
@@ -95,13 +108,16 @@ class MainActivity : ComponentActivity() {
                 var selectedTabName by rememberSaveable { mutableStateOf(MainTab.HOME.name) }
                 var overlayType by rememberSaveable { mutableStateOf(OVERLAY_NONE) }
                 var overlayItemId by rememberSaveable { mutableStateOf("") }
+                var myListingsInitialTab by rememberSaveable { mutableIntStateOf(0) }
                 var listingsLocationFilter by rememberSaveable { mutableStateOf("") }
 
                 var currentUser by remember { mutableStateOf(sessionRepository.getCurrentUser()) }
                 var items by remember { mutableStateOf(repository.getAllItems()) }
+                var claims by remember { mutableStateOf(claimRepository.getAllClaims()) }
 
                 val snackbarHostState = remember { SnackbarHostState() }
                 val scope = rememberCoroutineScope()
+                val trLocale = remember { Locale.forLanguageTag("tr-TR") }
 
                 // Canlı internet bağlantısı takibi ve çevrimdışı uyarı penceresi durumu
                 val connectivity = rememberConnectivityState()
@@ -117,6 +133,9 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     repository.consumeLastError()?.let { msg ->
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                    claimRepository.consumeLastError()?.let { msg ->
                         snackbarHostState.showSnackbar(msg)
                     }
                 }
@@ -208,6 +227,78 @@ class MainActivity : ComponentActivity() {
 
                         else -> {
                             val loggedInUser = currentUser!!
+                            val myItemIds = remember(items, loggedInUser.email) {
+                                items
+                                    .filter { it.ownerEmail.equals(loggedInUser.email, ignoreCase = true) }
+                                    .map { it.id }
+                                    .toSet()
+                            }
+                            val pendingIncomingCount = remember(claims, myItemIds) {
+                                claims.count { it.itemId in myItemIds && it.status == ClaimStatus.PENDING }
+                            }
+
+                            val approveClaimAction: (ItemClaim) -> Unit = { claim ->
+                                val itemOwner = items.firstOrNull { it.id == claim.itemId }?.ownerEmail.orEmpty()
+                                claimRepository.updateClaimStatus(
+                                    claimId = claim.id,
+                                    newStatus = ClaimStatus.APPROVED,
+                                    reviewerEmail = loggedInUser.email,
+                                    itemOwnerEmail = itemOwner
+                                ).fold(
+                                    onSuccess = { updatedClaims ->
+                                        claims = updatedClaims
+                                        repository.updateStatus(claim.itemId, ItemStatus.DELIVERED).fold(
+                                            onSuccess = { updatedItems ->
+                                                items = updatedItems
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        "Talep onaylandı ve ilan 'Teslim Edildi' olarak güncellendi."
+                                                    )
+                                                }
+                                            },
+                                            onFailure = { err ->
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        err.message ?: "İlan durumu güncellenemedi."
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    },
+                                    onFailure = { err ->
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                err.message ?: "Talep onaylanamadı."
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+
+                            val rejectClaimAction: (ItemClaim) -> Unit = { claim ->
+                                val itemOwner = items.firstOrNull { it.id == claim.itemId }?.ownerEmail.orEmpty()
+                                claimRepository.updateClaimStatus(
+                                    claimId = claim.id,
+                                    newStatus = ClaimStatus.REJECTED,
+                                    reviewerEmail = loggedInUser.email,
+                                    itemOwnerEmail = itemOwner
+                                ).fold(
+                                    onSuccess = { updatedClaims ->
+                                        claims = updatedClaims
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Sahiplik talebi reddedildi.")
+                                        }
+                                    },
+                                    onFailure = { err ->
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                err.message ?: "Talep güncellenemedi."
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+
                             Column(modifier = Modifier.fillMaxSize()) {
                                 if (!connectivity.isOnline && dismissedOfflineDialog) {
                                     OfflineStatusBanner(onRetryClick = handleRetryConnection)
@@ -241,23 +332,70 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
 
+                                        OVERLAY_MY_LISTINGS -> {
+                                            MyListingsAndClaimsScreen(
+                                                currentUser = loggedInUser,
+                                                allItems = items,
+                                                allClaims = claims,
+                                                initialTab = myListingsInitialTab,
+                                                onBack = { overlayType = OVERLAY_NONE },
+                                                onItemClick = { id ->
+                                                    overlayItemId = id
+                                                    overlayType = OVERLAY_DETAIL
+                                                },
+                                                onCreateItemClick = { overlayType = OVERLAY_CREATE },
+                                                onApproveClaim = approveClaimAction,
+                                                onRejectClaim = rejectClaimAction
+                                            )
+                                        }
+
                                         OVERLAY_DETAIL -> {
                                             val selectedItem = items.firstOrNull { it.id == overlayItemId }
                                             if (selectedItem == null) {
                                                 overlayType = OVERLAY_NONE
                                                 overlayItemId = ""
                                             } else {
-                                                val isOwner = selectedItem.ownerEmail.equals(
-                                                    loggedInUser.email,
-                                                    ignoreCase = true
-                                                )
+                                                val itemClaims = claims.filter { it.itemId == selectedItem.id }
                                                 ItemDetailScreen(
                                                     item = selectedItem,
-                                                    canManageItem = isOwner,
+                                                    currentUser = loggedInUser,
+                                                    claimsForItem = itemClaims,
                                                     onBack = {
                                                         overlayType = OVERLAY_NONE
                                                         overlayItemId = ""
                                                     },
+                                                    onSubmitClaim = { answer, note ->
+                                                        val expected = selectedItem.verificationAnswer
+                                                            .trim()
+                                                            .lowercase(trLocale)
+                                                        val actual = answer.trim().lowercase(trLocale)
+                                                        val matched = expected.isNotEmpty() && actual == expected
+                                                        val formatter = SimpleDateFormat("dd.MM.yyyy, HH:mm", trLocale)
+                                                        val newClaim = ItemClaim(
+                                                            id = UUID.randomUUID().toString(),
+                                                            itemId = selectedItem.id,
+                                                            itemTitle = selectedItem.title,
+                                                            claimantEmail = loggedInUser.email,
+                                                            claimantName = loggedInUser.fullName,
+                                                            claimantRole = loggedInUser.role,
+                                                            answerText = answer.trim(),
+                                                            contactNote = note.trim(),
+                                                            isAnswerMatch = matched,
+                                                            status = ClaimStatus.PENDING,
+                                                            createdAt = formatter.format(Date())
+                                                        )
+                                                        claimRepository.submitClaim(newClaim).fold(
+                                                            onSuccess = { updatedClaims ->
+                                                                claims = updatedClaims
+                                                                null
+                                                            },
+                                                            onFailure = { err ->
+                                                                err.message ?: "Talep gönderilemedi."
+                                                            }
+                                                        )
+                                                    },
+                                                    onApproveClaim = approveClaimAction,
+                                                    onRejectClaim = rejectClaimAction,
                                                     onMarkDelivered = { id ->
                                                         repository.updateStatus(id, ItemStatus.DELIVERED).fold(
                                                             onSuccess = { updated -> items = updated },
@@ -274,6 +412,9 @@ class MainActivity : ComponentActivity() {
                                                         repository.deleteItem(id, loggedInUser.email).fold(
                                                             onSuccess = { updated ->
                                                                 items = updated
+                                                                claimRepository.removeClaimsForItem(id).onSuccess {
+                                                                    claims = it
+                                                                }
                                                                 overlayType = OVERLAY_NONE
                                                                 overlayItemId = ""
                                                             },
@@ -343,6 +484,7 @@ class MainActivity : ComponentActivity() {
                                                     MainTab.HOME -> {
                                                         HomeScreen(
                                                             items = items,
+                                                            pendingClaimsCount = pendingIncomingCount,
                                                             onAddClick = { overlayType = OVERLAY_CREATE },
                                                             onItemClick = { item ->
                                                                 overlayItemId = item.id
@@ -351,6 +493,10 @@ class MainActivity : ComponentActivity() {
                                                             onSeeAllClick = {
                                                                 listingsLocationFilter = ""
                                                                 selectedTabName = MainTab.LISTINGS.name
+                                                            },
+                                                            onOpenClaims = {
+                                                                myListingsInitialTab = 0
+                                                                overlayType = OVERLAY_MY_LISTINGS
                                                             },
                                                             modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
                                                         )
@@ -384,12 +530,15 @@ class MainActivity : ComponentActivity() {
                                                     MainTab.PROFILE -> {
                                                         ProfileScreen(
                                                             user = loggedInUser,
-                                                            totalItemsCount = items.count {
-                                                                it.ownerEmail.equals(loggedInUser.email, ignoreCase = true)
-                                                            },
+                                                            myItemsCount = myItemIds.size,
+                                                            pendingClaimsCount = pendingIncomingCount,
                                                             onOpenMyListings = {
-                                                                listingsLocationFilter = ""
-                                                                selectedTabName = MainTab.LISTINGS.name
+                                                                myListingsInitialTab = 1
+                                                                overlayType = OVERLAY_MY_LISTINGS
+                                                            },
+                                                            onOpenClaims = {
+                                                                myListingsInitialTab = 0
+                                                                overlayType = OVERLAY_MY_LISTINGS
                                                             },
                                                             onLogout = {
                                                                 sessionRepository.logout()
