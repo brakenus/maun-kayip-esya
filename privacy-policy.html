@@ -101,42 +101,47 @@
 
   <main>
     <div class="card">
-      <span class="badge">Paket Adı: com.brakenus.maunkayipesya • Sürüm: 0.3.0 • Son Güncelleme: 9 Aralık 2026</span>
+      <span class="badge">Paket Adı: com.brakenus.maunkayipesya • Sürüm: 0.4.0 • Son Güncelleme: 9 Aralık 2026</span>
 
       <p>
         <strong>MAUN Kayıp Eşya</strong>, Muş Alparslan Üniversitesi (MAUN) öğrencileri, akademik/idari personeli ve kampüs danışma birimleri için geliştirilmiş <strong>tamamen ücretsiz, reklamsız ve kâr amacı gütmeyen</strong> bir kayıp ve bulunan eşya takip uygulamasıdır. Bu gizlilik politikası, uygulamayı kullandığınızda verilerinizin nasıl işlendiğini ve korunduğunu açıklar.
       </p>
 
       <h2>1. İşlenen ve Saklanan Veriler</h2>
-      <p>Uygulamanın temel işlevlerini yerine getirebilmesi için yalnızca kullanıcının kendi isteğiyle girdiği aşağıdaki bilgiler kullanılır:</p>
+      <p>Uygulamanın temel işlevlerini yerine getirebilmesi için yalnızca kullanıcının kendi isteğiyle sağladığı aşağıdaki bilgiler işlenir:</p>
       <ul>
-        <li><strong>Hesap / Profil Bilgileri:</strong> Ad Soyad, üniversite e-posta adresi, kampüs rolü (Öğrenci, Personel veya Danışma) ve tuzlanmış SHA-256 parola özeti (parolalar hiçbir zaman düz metin saklanmaz).</li>
-        <li><strong>İlan ve Sahiplik Talebi Bilgileri:</strong> Kayıp veya bulunan eşyanın başlığı, kategorisi, kampüs içi/dışı konum açıklaması, kısa açıklama, tarih bilgisi, sahiplik doğrulama sorusu ve gönderilen sahiplik talepleri.</li>
-        <li><strong>Eşya Fotoğrafları (Kamera / Galeri):</strong> Kullanıcı isterse ilan oluşturma adımında kamera ile eşya fotoğrafı çekebilir veya galerisinden seçebilir. Kamera izni (<code>android.permission.CAMERA</code>) yalnızca kullanıcı "Kamerayla Çek" butonuna bastığında istenir; izin reddedilirse galeri seçimi sunulur. Çekilen veya seçilen fotoğraflar yalnızca kullanıcının kendi cihazındaki uygulama alanında saklanır ve üçüncü taraf sunuculara gönderilmez.</li>
+        <li><strong>Hesap / Profil Bilgileri:</strong> Ad Soyad, e-posta adresi, kampüs rolü (Öğrenci, Personel veya Danışma) ve bildirim tercihi. Kimlik doğrulama <strong>Supabase Auth</strong> üzerinden şifrelenmiş olarak yürütülür; parolalar düz metin saklanmaz.</li>
+        <li><strong>İlan ve Sahiplik Talebi Bilgileri:</strong> Kayıp veya bulunan eşyanın başlığı, kategorisi, kampüs içi/dışı konum açıklaması, kısa açıklama, doğrulama sorusu ve gönderilen sahiplik talepleri <strong>Supabase PostgreSQL</strong> veritabanında satır düzeyi güvenlik (RLS) kurallarıyla saklanır. Doğrulama sorusunun gizli cevabı veritabanında tutulmaz; yalnızca ilan sahibi gelen yanıtı okuyup onaylar.</li>
+        <li><strong>Eşya Fotoğrafları (Kamera / Galeri):</strong> Kullanıcı isterse ilan oluşturma adımında cihaz kamerasıyla (<code>android.permission.CAMERA</code>) fotoğraf çekebilir veya galerisinden seçebilir. Kamera izni yalnızca kullanıcı "Kamerayla Çek" butonuna bastığında istenir; izin reddedilirse galeri seçimi sunulur. Yüklenen fotoğraflar <strong>Supabase Storage</strong> üzerinde yalnızca ilgili ilan kartı ve detayında gösterilmek amacıyla tutulur; çevrimdışı görüntüleme için cihaz önbelleğinde saklanır.</li>
+        <li><strong>Anlık Bildirim Anahtarı (FCM Token):</strong> Kullanıcının izniyle <strong>Firebase Cloud Messaging (FCM)</strong> cihaz bildirim anahtarı yalnızca yeni ilan veya sahiplik talebi onay/red bildirimi göndermek amacıyla saklanır; Profil ekranından bildirimler kapatılabilir veya çıkış yapıldığında anahtar temizlenir.</li>
       </ul>
       <p>
-        Mevcut sürümde tüm profil ve ilan verileri <strong>yalnızca kullanıcının kendi cihazında yerel olarak</strong> saklanır. Kişisel telefon numarası, T.C. kimlik numarası veya hassas finansal veriler talep edilmez.
+        Kişisel telefon numarası, T.C. kimlik numarası, arka plan GPS konumu veya hassas finansal veriler talep edilmez.
       </p>
 
       <h2>2. Verilerin Kullanım Amacı</h2>
       <ul>
-        <li>Kayıp ve bulunan eşya ilanlarını kampüs içinde listelemek, aramak ve filtrelemek,</li>
-        <li>İlan sahibinin telefon numarasını herkese açık paylaşmadan, gizli doğrulama sorusu ile güvenli sahiplik kontrolü sağlamak,</li>
-        <li>Kullanıcının uygulama oturumunu cihazında hatırlamak.</li>
+        <li>Kayıp ve bulunan eşya ilanlarını fotoğraflarıyla birlikte MAUN kampüsü kullanıcıları arasında eş zamanlı paylaşmak,</li>
+        <li>İlan sahibinin telefon numarasını herkese açık paylaşmadan doğrulama sorusu ve talep onay mekanizmasıyla güvenli eşleşme sağlamak,</li>
+        <li>İnternet kesildiğinde yerel önbellek ve çevrimdışı kuyruk ile uygulamanın kesintisiz çalışmasını sürdürmek,</li>
+        <li>Yeni kampüs ilanı veya sahiplik talebi güncellemesi olduğunda kullanıcılara anlık bildirim iletmek.</li>
       </ul>
 
-      <h2>3. Üçüncü Taraflarla Paylaşım ve Harita Hizmeti</h2>
+      <h2>3. Üçüncü Taraf Altyapı ve Harita Hizmeti</h2>
       <p>
         MAUN Kayıp Eşya kâr amacı gütmez; kullanıcı verilerini <strong>satmaz, kiralamaz ve reklam ağlarıyla paylaşmaz</strong>. Uygulama içerisinde üçüncü taraf reklam SDK'sı veya davranışsal takip aracı bulunmamaktadır.
       </p>
-      <p>
-        Uygulamadaki <strong>Kampüs Haritası</strong> sekmesi, Muş Alparslan Üniversitesi külliyesinin harita ve uydu görsellerini göstermek amacıyla yalnızca harita karolarını internet üzerinden (Esri World Imagery / OpenStreetMap / CARTO) indirir. Uygulama, kullanıcının arka planda veya anlık hassas GPS konumunu toplamaz ve üçüncü taraflara iletmez.
-      </p>
+      <ul>
+        <li><strong>Supabase:</strong> Kimlik doğrulama, PostgreSQL veritabanı ve eşya fotoğrafı depolama altyapısı (tüm iletişim HTTPS/TLS üzerinden şifrelenir).</li>
+        <li><strong>Firebase Cloud Messaging (Google):</strong> Yalnızca kampüs içi ilan ve sahiplik talebi anlık bildirimlerinin iletilmesi için kullanılır.</li>
+        <li><strong>Kampüs Haritası:</strong> Muş Alparslan Üniversitesi külliyesinin harita ve uydu görsellerini göstermek amacıyla yalnızca harita karolarını HTTPS üzerinden (Esri World Imagery / OpenStreetMap / CARTO) indirir; kullanıcı GPS konumunu toplamaz.</li>
+      </ul>
 
       <h2>4. Veri Güvenliği ve Veri Silme Hakkı</h2>
       <ul>
-        <li>Kullanıcılar oluşturdukları ilanları uygulama içerisindeki <strong>İlan Detayı → Sil</strong> seçeneğiyle diledikleri zaman kalıcı olarak silebilir.</li>
-        <li><strong>Profil → Çıkış Yap</strong> seçeneğiyle oturum kapatılabilir; uygulamanın cihazdan kaldırılması veya uygulama verilerinin temizlenmesi tüm yerel verileri kalıcı olarak siler.</li>
+        <li>Kullanıcılar yalnızca kendi oluşturdukları ilanları <strong>İlan Detayı → Sil</strong> seçeneğiyle veritabanından ve fotoğraf depolamadan kalıcı olarak silebilir (Supabase RLS ile korunur).</li>
+        <li><strong>Profil → Bildirim Ayarları</strong> anahtarı ile anlık bildirimler istenildiği zaman kapatılabilir; <strong>Profil → Çıkış Yap</strong> ile cihaz bildirim anahtarı ve oturum temizlenir.</li>
+        <li>Hesap ve ilişkili tüm verilerin kalıcı silinmesi talepleri için aşağıdaki iletişim bağlantısından geliştiriciyle iletişime geçilebilir.</li>
       </ul>
 
       <h2>5. Çocukların Gizliliği</h2>
@@ -146,12 +151,12 @@
 
       <h2>6. Politika Değişiklikleri</h2>
       <p>
-        Uygulamaya yeni özellikler (ör. bulut veri senkronizasyonu) eklendiğinde bu gizlilik politikası güncellenecek ve güncel tarih sayfanın üst kısmında belirtilecektir.
+        Uygulamaya yeni özellikler eklendiğinde bu gizlilik politikası güncellenecek ve güncel tarih sayfanın üst kısmında belirtilecektir.
       </p>
 
       <h2>7. İletişim</h2>
       <p>
-        Gizlilik politikası veya veri silme talepleriniz için proje geliştiricisine GitHub deposu üzerinden ulaşabilirsiniz:
+        Gizlilik politikası veya hesap/veri silme talepleriniz için proje geliştiricisine GitHub deposu üzerinden ulaşabilirsiniz:
         <br />
         <a href="https://github.com/brakenus/maun-kayip-esya" target="_blank" rel="noopener noreferrer">
           https://github.com/brakenus/maun-kayip-esya
@@ -159,7 +164,7 @@
       </p>
 
       <div class="meta">
-        <strong>Privacy Policy Summary (English):</strong> MAUN Kayıp Eşya (<code>com.brakenus.maunkayipesya</code>) is a free, ad-free, non-profit campus lost-and-found mobile app for Muş Alparslan University. User profile details (with salted SHA-256 hashed passwords), lost/found listings, ownership claims, and optional item photos captured via camera (<code>android.permission.CAMERA</code>) or picked from gallery are stored strictly locally on the user's device and are never sold or shared with advertisers or third-party trackers. Map tiles are fetched over HTTPS solely to display campus buildings without tracking user GPS location. Users can delete their own listings and attached photos anytime in-app or uninstall the app to remove all local data.
+        <strong>Privacy Policy Summary (English):</strong> MAUN Kayıp Eşya (<code>com.brakenus.maunkayipesya</code>) is a free, ad-free, non-profit campus lost-and-found mobile app for Muş Alparslan University. Authentication, lost/found listings, ownership claims, and optional item photos captured via camera (<code>android.permission.CAMERA</code>) or gallery are securely synced over HTTPS using Supabase (Auth, PostgreSQL with Row Level Security, and Storage), with offline caching on-device. Firebase Cloud Messaging (FCM) is used solely to deliver opt-in lost/found and claim status push notifications. User data is never sold or shared with advertisers or trackers. Users can delete their own listings and attached photos anytime in-app or request full account deletion via the repository link above.
       </div>
     </div>
   </main>

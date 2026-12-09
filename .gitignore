@@ -10,6 +10,7 @@ Thumbs.db
 *.keystore
 key.properties
 google-services.json
+*firebase-adminsdk*.json
 .env
 
 # Build Çıktıları (Flutter / Android)
