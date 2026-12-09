@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,9 +74,10 @@ fun HomeScreen(
     onSeeAllClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedStatus by remember { mutableStateOf<ItemStatus?>(null) }
-    var showNotificationsInfo by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedStatusName by rememberSaveable { mutableStateOf("") }
+    val selectedStatus = ItemStatus.entries.firstOrNull { it.name == selectedStatusName }
+    var showNotificationsInfo by rememberSaveable { mutableStateOf(false) }
 
     val trLocale = remember { Locale.forLanguageTag("tr-TR") }
     val filteredItems = remember(items, searchQuery, selectedStatus) {
@@ -125,7 +127,7 @@ fun HomeScreen(
                     onNotificationClick = { showNotificationsInfo = true },
                     onClearFilters = {
                         searchQuery = ""
-                        selectedStatus = null
+                        selectedStatusName = ""
                     }
                 )
             }
@@ -134,7 +136,7 @@ fun HomeScreen(
                 StatusFilterRow(
                     items = items,
                     selectedStatus = selectedStatus,
-                    onSelectStatus = { selectedStatus = it },
+                    onSelectStatus = { selectedStatusName = it?.name.orEmpty() },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                 )
             }

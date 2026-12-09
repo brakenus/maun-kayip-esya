@@ -48,7 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,17 +84,19 @@ fun CreateItemScreen(
     onBack: () -> Unit,
     onSave: (LostItem) -> Unit
 ) {
-    var step by remember { mutableIntStateOf(1) }
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var selectedStatus by remember { mutableStateOf(ItemStatus.LOST) }
-    var selectedCategory by remember { mutableStateOf(MaunPresets.categories.first()) }
-    var locationScope by remember { mutableStateOf(LocationScope.ON_CAMPUS) }
-    var locationDetail by remember { mutableStateOf("") }
-    var securityUnit by remember { mutableStateOf("") }
-    var verificationQuestion by remember { mutableStateOf("") }
-    var verificationAnswer by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var step by rememberSaveable { mutableIntStateOf(1) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var selectedStatusName by rememberSaveable { mutableStateOf(ItemStatus.LOST.name) }
+    val selectedStatus = ItemStatus.entries.firstOrNull { it.name == selectedStatusName } ?: ItemStatus.LOST
+    var selectedCategory by rememberSaveable { mutableStateOf(MaunPresets.categories.first()) }
+    var locationScopeName by rememberSaveable { mutableStateOf(LocationScope.ON_CAMPUS.name) }
+    val locationScope = LocationScope.entries.firstOrNull { it.name == locationScopeName } ?: LocationScope.ON_CAMPUS
+    var locationDetail by rememberSaveable { mutableStateOf("") }
+    var securityUnit by rememberSaveable { mutableStateOf("") }
+    var verificationQuestion by rememberSaveable { mutableStateOf("") }
+    var verificationAnswer by rememberSaveable { mutableStateOf("") }
+    var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         containerColor = MaunBackground,
@@ -154,21 +156,21 @@ fun CreateItemScreen(
                                 label = "Kayıp",
                                 icon = Icons.Rounded.Search,
                                 selected = selectedStatus == ItemStatus.LOST,
-                                onClick = { selectedStatus = ItemStatus.LOST },
+                                onClick = { selectedStatusName = ItemStatus.LOST.name },
                                 modifier = Modifier.weight(1f)
                             )
                             StatusOptionButton(
                                 label = "Bulundu",
                                 icon = Icons.Rounded.Check,
                                 selected = selectedStatus == ItemStatus.FOUND,
-                                onClick = { selectedStatus = ItemStatus.FOUND },
+                                onClick = { selectedStatusName = ItemStatus.FOUND.name },
                                 modifier = Modifier.weight(1f)
                             )
                             StatusOptionButton(
                                 label = "Danışmada",
                                 icon = Icons.Rounded.Security,
                                 selected = selectedStatus == ItemStatus.AT_SECURITY,
-                                onClick = { selectedStatus = ItemStatus.AT_SECURITY },
+                                onClick = { selectedStatusName = ItemStatus.AT_SECURITY.name },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -216,14 +218,14 @@ fun CreateItemScreen(
                                 label = "Kampüs İçi",
                                 icon = Icons.Rounded.Apartment,
                                 selected = locationScope == LocationScope.ON_CAMPUS,
-                                onClick = { locationScope = LocationScope.ON_CAMPUS },
+                                onClick = { locationScopeName = LocationScope.ON_CAMPUS.name },
                                 modifier = Modifier.weight(1f)
                             )
                             LocationToggleCard(
                                 label = "Kampüs Dışı",
                                 icon = Icons.Rounded.LocationOn,
                                 selected = locationScope == LocationScope.OFF_CAMPUS,
-                                onClick = { locationScope = LocationScope.OFF_CAMPUS },
+                                onClick = { locationScopeName = LocationScope.OFF_CAMPUS.name },
                                 modifier = Modifier.weight(1f)
                             )
                         }

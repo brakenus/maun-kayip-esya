@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,8 +55,9 @@ fun ListingsScreen(
     onItemClick: (LostItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var searchQuery by remember(initialLocationFilter) { mutableStateOf(initialLocationFilter) }
-    var selectedStatus by remember { mutableStateOf<ItemStatus?>(null) }
+    var searchQuery by rememberSaveable(initialLocationFilter) { mutableStateOf(initialLocationFilter) }
+    var selectedStatusName by rememberSaveable { mutableStateOf("") }
+    val selectedStatus = ItemStatus.entries.firstOrNull { it.name == selectedStatusName }
 
     val trLocale = remember { Locale.forLanguageTag("tr-TR") }
     val filteredItems = remember(items, searchQuery, selectedStatus) {
@@ -87,7 +89,7 @@ fun ListingsScreen(
                     IconButton(
                         onClick = {
                             searchQuery = ""
-                            selectedStatus = null
+                            selectedStatusName = ""
                         }
                     ) {
                         Icon(
@@ -139,7 +141,7 @@ fun ListingsScreen(
             StatusFilterRow(
                 items = items,
                 selectedStatus = selectedStatus,
-                onSelectStatus = { selectedStatus = it },
+                onSelectStatus = { selectedStatusName = it?.name.orEmpty() },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
 

@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -18,19 +20,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,9 +51,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.brakenus.maunkayipesya.model.ItemStatus
 import com.brakenus.maunkayipesya.model.LostItem
+import com.brakenus.maunkayipesya.ui.theme.MaunBackground
 import com.brakenus.maunkayipesya.ui.theme.MaunBorder
 import com.brakenus.maunkayipesya.ui.theme.MaunCrimson
 import com.brakenus.maunkayipesya.ui.theme.MaunRoseSoft
@@ -88,13 +99,26 @@ private val maunCampusPins = listOf(
 @Composable
 fun CampusMapScreen(
     items: List<LostItem>,
+    isOnline: Boolean,
+    onRetryConnection: () -> Unit,
     onLocationFilterClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val trLocale = remember { Locale.forLanguageTag("tr-TR") }
-    var selectedPin by remember { mutableStateOf(maunCampusPins.first()) }
-    var isSatelliteMode by remember { mutableStateOf(true) }
+    var selectedPinId by rememberSaveable { mutableStateOf(maunCampusPins.first().id) }
+    val selectedPin = remember(selectedPinId) {
+        maunCampusPins.firstOrNull { it.id == selectedPinId } ?: maunCampusPins.first()
+    }
+    var isSatelliteMode by rememberSaveable { mutableStateOf(true) }
+    var hasMapLoadError by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    LaunchedEffect(isOnline) {
+        if (isOnline && hasMapLoadError) {
+            hasMapLoadError = false
+            webViewRef?.reload()
+        }
+    }
 
     val matchingItems = remember(items, selectedPin) {
         items.filter {
@@ -144,10 +168,10 @@ fun CampusMapScreen(
                             fontSize = 18.sp
                         )
                         Text(
-                            text = if (isSatelliteMode) {
-                                "Muş Alparslan Üniversitesi • Uydu Hibrit"
-                            } else {
-                                "Muş Alparslan Üniversitesi • Sokak Haritası"
+                            text = when {
+                                !isOnline || hasMapLoadError -> "Muş Alparslan Üniversitesi • Çevrimdışı Bina Rehberi"
+                                isSatelliteMode -> "Muş Alparslan Üniversitesi • Uydu Hibrit"
+                                else -> "Muş Alparslan Üniversitesi • Sokak Haritası"
                             },
                             color = Color.White.copy(alpha = 0.85f),
                             fontSize = 11.sp
@@ -163,218 +187,380 @@ fun CampusMapScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.cacheMode = WebSettings.LOAD_DEFAULT
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        settings.loadsImagesAutomatically = true
-                        settings.blockNetworkImage = false
-                        webChromeClient = WebChromeClient()
-                        webViewClient = WebViewClient()
-
-                        addJavascriptInterface(
-                            object {
-                                @JavascriptInterface
-                                fun onPinSelected(pinId: String) {
-                                    post {
-                                        val found = maunCampusPins.firstOrNull { it.id == pinId }
-                                        if (found != null) {
-                                            selectedPin = found
-                                        }
+            if (!isOnline || hasMapLoadError) {
+                OfflineCampusDirectoryView(
+                    items = items,
+                    trLocale = trLocale,
+                    isOffline = !isOnline,
+                    onRetryClick = {
+                        onRetryConnection()
+                        if (isOnline) {
+                            hasMapLoadError = false
+                            webViewRef?.reload()
+                        }
+                    },
+                    onLocationFilterClick = onLocationFilterClick
+                )
+            } else {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.cacheMode = WebSettings.LOAD_DEFAULT
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            settings.loadsImagesAutomatically = true
+                            settings.blockNetworkImage = false
+                            webChromeClient = WebChromeClient()
+                            webViewClient = object : WebViewClient() {
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?
+                                ) {
+                                    if (request?.isForMainFrame == true) {
+                                        hasMapLoadError = true
                                     }
                                 }
-                            },
-                            "MaunBridge"
-                        )
+                            }
 
-                        loadDataWithBaseURL(
-                            "https://server.arcgisonline.com/",
-                            mapHtml,
-                            "text/html",
-                            "UTF-8",
-                            null
-                        )
-                        webViewRef = this
-                    }
-                }
-            )
+                            addJavascriptInterface(
+                                object {
+                                    @JavascriptInterface
+                                    fun onPinSelected(pinId: String) {
+                                        post {
+                                            val found = maunCampusPins.firstOrNull { it.id == pinId }
+                                            if (found != null) {
+                                                selectedPinId = found.id
+                                            }
+                                        }
+                                    }
+                                },
+                                "MaunBridge"
+                            )
 
-            // Üst Hızlı Bina Geçiş Çipleri
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                maunCampusPins.forEach { pin ->
-                    val isSelected = pin == selectedPin
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable {
-                                selectedPin = pin
-                                webViewRef?.evaluateJavascript(
-                                    "window.focusPin('${pin.id}')",
-                                    null
-                                )
-                            },
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) MaunCrimson else Color.White.copy(alpha = 0.96f),
-                        border = if (isSelected) null else BorderStroke(1.dp, MaunBorder),
-                        shadowElevation = 4.dp
-                    ) {
-                        Text(
-                            text = pin.name,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else MaunTextDark,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                        )
-                    }
-                }
-            }
-
-            // Sağdaki Uydu/Harita Katmanı + Yakınlaştırma ve Odak Kontrolleri
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.End
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (isSatelliteMode) MaunCrimson else Color.White,
-                    shadowElevation = 4.dp
-                ) {
-                    IconButton(
-                        onClick = {
-                            isSatelliteMode = !isSatelliteMode
-                            webViewRef?.evaluateJavascript(
-                                "window.setSatelliteMode($isSatelliteMode)",
+                            loadDataWithBaseURL(
+                                "https://server.arcgisonline.com/",
+                                mapHtml,
+                                "text/html",
+                                "UTF-8",
                                 null
                             )
+                            webViewRef = this
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Layers,
-                            contentDescription = "Uydu / Harita Değiştir",
-                            tint = if (isSatelliteMode) Color.White else MaunCrimson
-                        )
+                    }
+                )
+
+                // Üst Hızlı Bina Geçiş Çipleri
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    maunCampusPins.forEach { pin ->
+                        val isSelected = pin == selectedPin
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable {
+                                    selectedPinId = pin.id
+                                    webViewRef?.evaluateJavascript(
+                                        "window.focusPin('${pin.id}')",
+                                        null
+                                    )
+                                },
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (isSelected) MaunCrimson else Color.White.copy(alpha = 0.96f),
+                            border = if (isSelected) null else BorderStroke(1.dp, MaunBorder),
+                            shadowElevation = 4.dp
+                        ) {
+                            Text(
+                                text = pin.name,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) Color.White else MaunTextDark,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White,
-                    shadowElevation = 4.dp
+                // Sağdaki Uydu/Harita Katmanı + Yakınlaştırma ve Odak Kontrolleri
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.End
                 ) {
-                    Column {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSatelliteMode) MaunCrimson else Color.White,
+                        shadowElevation = 4.dp
+                    ) {
                         IconButton(
                             onClick = {
-                                webViewRef?.evaluateJavascript("window.zoomInMap()", null)
+                                isSatelliteMode = !isSatelliteMode
+                                webViewRef?.evaluateJavascript(
+                                    "window.setSatelliteMode($isSatelliteMode)",
+                                    null
+                                )
                             }
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Yakınlaştır", tint = MaunTextDark)
+                            Icon(
+                                imageVector = Icons.Rounded.Layers,
+                                contentDescription = "Uydu / Harita Değiştir",
+                                tint = if (isSatelliteMode) Color.White else MaunCrimson
+                            )
                         }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.White,
+                        shadowElevation = 4.dp
+                    ) {
+                        Column {
+                            IconButton(
+                                onClick = {
+                                    webViewRef?.evaluateJavascript("window.zoomInMap()", null)
+                                }
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Yakınlaştır", tint = MaunTextDark)
+                            }
+                            IconButton(
+                                onClick = {
+                                    webViewRef?.evaluateJavascript("window.zoomOutMap()", null)
+                                }
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Uzaklaştır", tint = MaunTextDark)
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        shadowElevation = 4.dp
+                    ) {
                         IconButton(
                             onClick = {
-                                webViewRef?.evaluateJavascript("window.zoomOutMap()", null)
+                                selectedPinId = maunCampusPins.first().id
+                                webViewRef?.evaluateJavascript("window.resetCampusView()", null)
                             }
                         ) {
-                            Icon(Icons.Rounded.Remove, contentDescription = "Uzaklaştır", tint = MaunTextDark)
+                            Icon(
+                                imageVector = Icons.Rounded.MyLocation,
+                                contentDescription = "MAUN Külliyesine Odakla",
+                                tint = MaunCrimson
+                            )
                         }
                     }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White,
-                    shadowElevation = 4.dp
+                // Alt Seçili Konum Bilgi Kartı
+                Card(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                        .clickable { onLocationFilterClick(selectedPin.keyword) },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
                 ) {
-                    IconButton(
-                        onClick = {
-                            selectedPin = maunCampusPins.first()
-                            webViewRef?.evaluateJavascript("window.resetCampusView()", null)
-                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaunRoseSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountBalance,
+                                contentDescription = null,
+                                tint = MaunCrimson
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = selectedPin.name,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaunTextDark
+                            )
+                            val lostCount = matchingItems.count { it.status == ItemStatus.LOST }
+                            val foundOrSecCount = matchingItems.count {
+                                it.status == ItemStatus.FOUND || it.status == ItemStatus.AT_SECURITY
+                            }
+                            Text(
+                                text = if (matchingItems.isEmpty()) {
+                                    "Bu konumda henüz aktif ilan yok • Tümünü gör"
+                                } else {
+                                    "${matchingItems.size} İlan ($lostCount Kayıp, $foundOrSecCount Bulundu/Danışma)"
+                                },
+                                fontSize = 12.sp,
+                                color = MaunTextMuted
+                            )
+                        }
+
                         Icon(
-                            imageVector = Icons.Rounded.MyLocation,
-                            contentDescription = "MAUN Külliyesine Odakla",
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = "İlanları Gör",
                             tint = MaunCrimson
                         )
                     }
                 }
             }
+        }
+    }
+}
 
-            // Alt Seçili Konum Bilgi Kartı
+@Composable
+private fun OfflineCampusDirectoryView(
+    items: List<LostItem>,
+    trLocale: Locale,
+    isOffline: Boolean,
+    onRetryClick: () -> Unit,
+    onLocationFilterClick: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaunBackground)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    modifier = Modifier.size(52.dp),
+                    shape = CircleShape,
+                    color = MaunRoseSoft
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.WifiOff,
+                            contentDescription = null,
+                            tint = MaunCrimson,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = if (isOffline) "Canlı Harita Çevrimdışı" else "Harita Karoları Yüklenemedi",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaunTextDark
+                )
+                Text(
+                    text = "Uydu haritası için internet bağlantısı gerekir. Aşağıdaki MAUN kampüs noktalarından ilanları çevrimdışı filtrelemeye devam edebilirsiniz.",
+                    fontSize = 13.sp,
+                    color = MaunTextMuted,
+                    lineHeight = 18.sp
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = onRetryClick,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Tekrar Dene", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Text(
+            text = "MAUN Kampüs Noktaları (Çevrimdışı Rehber)",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaunTextDark
+        )
+
+        maunCampusPins.forEach { pin ->
+            val matching = items.filter {
+                it.locationDetail.lowercase(trLocale).contains(pin.keyword.lowercase(trLocale))
+            }
             Card(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(16.dp)
-                    .clickable { onLocationFilterClick(selectedPin.keyword) },
-                shape = RoundedCornerShape(18.dp),
+                    .clickable { onLocationFilterClick(pin.keyword) },
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(11.dp))
                             .background(MaunRoseSoft),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AccountBalance,
                             contentDescription = null,
-                            tint = MaunCrimson
+                            tint = MaunCrimson,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-
                     Spacer(modifier = Modifier.width(12.dp))
-
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = selectedPin.name,
-                            fontSize = 15.sp,
+                            text = pin.name,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaunTextDark
                         )
-                        val lostCount = matchingItems.count { it.status == ItemStatus.LOST }
-                        val foundOrSecCount = matchingItems.count {
-                            it.status == ItemStatus.FOUND || it.status == ItemStatus.AT_SECURITY
-                        }
                         Text(
-                            text = if (matchingItems.isEmpty()) {
-                                "Bu konumda henüz aktif ilan yok • Tümünü gör"
+                            text = if (matching.isEmpty()) {
+                                "Aktif ilan yok • Tümünü gör"
                             } else {
-                                "${matchingItems.size} İlan ($lostCount Kayıp, $foundOrSecCount Bulundu/Danışma)"
+                                "${matching.size} kayıtlı ilan"
                             },
                             fontSize = 12.sp,
                             color = MaunTextMuted
                         )
                     }
-
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = "İlanları Gör",
+                        contentDescription = null,
                         tint = MaunCrimson
                     )
                 }

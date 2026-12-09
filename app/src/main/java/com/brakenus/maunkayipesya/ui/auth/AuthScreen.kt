@@ -45,8 +45,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,13 +92,14 @@ fun AuthScreen(
     onLoginSubmit: (email: String, password: String) -> String?,
     onRegisterSubmit: (fullName: String, email: String, password: String, role: String) -> String?
 ) {
-    var isRegisterMode by remember(initialRegisterMode) { mutableStateOf(initialRegisterMode) }
-    var fullName by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
-    var selectedRole by remember { mutableStateOf(campusRoleOptions.first()) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isRegisterMode by rememberSaveable(initialRegisterMode) { mutableStateOf(initialRegisterMode) }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var selectedRoleIndex by rememberSaveable { mutableIntStateOf(0) }
+    val selectedRole = campusRoleOptions.getOrElse(selectedRoleIndex) { campusRoleOptions.first() }
+    var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     val inputColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = Color.White,
@@ -257,13 +259,13 @@ fun AuthScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                campusRoleOptions.forEach { option ->
-                                    val isSelected = selectedRole == option
+                                campusRoleOptions.forEachIndexed { index, option ->
+                                    val isSelected = index == selectedRoleIndex
                                     Surface(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .clickable { selectedRole = option },
+                                            .clickable { selectedRoleIndex = index },
                                         shape = RoundedCornerShape(12.dp),
                                         color = if (isSelected) MaunRoseSoft else Color(0xFFF8F9FB),
                                         border = BorderStroke(
