@@ -3,9 +3,11 @@ package com.brakenus.maunkayipesya.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,52 +26,107 @@ import java.security.MessageDigest
 import java.util.UUID
 
 /**
- * Kamera çekimi ve galeri seçiminden gelen eşya fotoğraflarını EXIF yön düzeltmesi ve
- * boyut optimizasyonu yaparak yerel depolamaya kaydeder; Supabase Storage'dan çekilen
- * uzak fotoğrafları ise çevrimdışı görüntülenebilmesi için disk ve bellek önbelleğinde tutar.
+ * Kamera çekimi ve galeri seçiminden gelen eşya fotoğraflarını tek geçişli güvenli okuma,
+ * API 28+ ImageDecoder (HEIC/HEIF/HDR + otomatik EXIF) ve boyut optimizasyonu ile kaydeder;
+ * Supabase Storage'dan çekilen uzak fotoğrafları disk ve bellek önbelleğinde tutar.
  */
 object PhotoStorageManager {
-    private const val CAMERA_CACHE_DIR = "camera_captures"
+    private const val CAMERA_CAPTURE_DIR = "camera_captures"
     private const val ITEM_PHOTOS_DIR = "item_photos"
     private const val REMOTE_CACHE_DIR = "remote_photos"
-    private const val MAX_DIMENSION_PX = 1280
-    private const val JPEG_QUALITY = 82
-    private const val DOWNLOAD_TIMEOUT_MS = 12_000
+    private const val PREFS_CAMERA = "maun_camera_capture"
+    private const val KEY_PENDING_CAMERA_PATH = "pending_camera_path"
+    private const val MAX_DIMENSION_PX = 1080
+    private const val JPEG_QUALITY = 80
+    private const val DOWNLOAD_TIMEOUT_MS = 15_000
 
     private val bitmapCache = LruCache<String, ImageBitmap>(32)
 
     fun createTempCameraFile(context: Context): Result<Pair<File, Uri>> = runCatching {
-        val dir = File(context.cacheDir, CAMERA_CACHE_DIR).apply {
+        val appContext = context.applicationContext
+        val dir = File(appContext.filesDir, CAMERA_CAPTURE_DIR).apply {
             if (!exists()) mkdirs()
         }
         val file = File(dir, "capture_${System.currentTimeMillis()}_${UUID.randomUUID()}.jpg")
+        if (!file.exists()) {
+            file.createNewFile()
+        }
         val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
+            appContext,
+            "${appContext.packageName}.fileprovider",
             file
         )
+        savePendingCameraPath(appContext, file.absolutePath)
         file to uri
     }
 
+    fun savePendingCameraPath(context: Context, path: String) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_CAMERA, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PENDING_CAMERA_PATH, path)
+            .commit()
+    }
+
+    fun consumePendingCameraPath(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_CAMERA, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_PENDING_CAMERA_PATH, "").orEmpty()
+        prefs.edit().remove(KEY_PENDING_CAMERA_PATH).apply()
+        return saved
+    }
+
+    fun clearPendingCameraPath(context: Context) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_CAMERA, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_PENDING_CAMERA_PATH)
+            .apply()
+    }
+
+    /**
+     * Galeri veya Photo Picker URI akışını yalnızca BİR kez okuyup yerel dosyaya kopyalar,
+     * ardından yerel dosya üzerinden HEIC/HDR/EXIF destekli JPEG sıkıştırması yapar.
+     */
     fun importAndOptimizePhoto(context: Context, sourceUri: Uri): Result<String> = runCatching {
-        val resolver = context.contentResolver
-
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(sourceUri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, bounds)
-        } ?: throw IllegalStateException("Seçilen görsel okunamadı.")
-
-        val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, MAX_DIMENSION_PX)
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val decoded = resolver.openInputStream(sourceUri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, decodeOpts)
-        } ?: throw IllegalStateException("Görsel çözümlenemedi.")
-
-        val rotationDegrees = readExifRotationDegrees(context, sourceUri)
-        val oriented = rotateAndScaleIfNeeded(decoded, rotationDegrees, MAX_DIMENSION_PX)
-        if (oriented !== decoded) {
-            decoded.recycle()
+        val appContext = context.applicationContext
+        val dir = File(appContext.filesDir, CAMERA_CAPTURE_DIR).apply {
+            if (!exists()) mkdirs()
         }
+        val rawTemp = File(dir, "import_${System.currentTimeMillis()}_${UUID.randomUUID()}.tmp")
+        try {
+            appContext.contentResolver.openInputStream(sourceUri)?.use { input ->
+                FileOutputStream(rawTemp).use { output ->
+                    val copied = input.copyTo(output)
+                    if (copied <= 0L) {
+                        throw IllegalStateException("Seçilen görsel boş görünüyor.")
+                    }
+                }
+            } ?: throw IllegalStateException("Seçilen görsele erişilemedi.")
+
+            optimizeLocalImageFile(appContext, rawTemp).getOrThrow()
+        } finally {
+            runCatching { if (rawTemp.exists()) rawTemp.delete() }
+        }
+    }
+
+    /**
+     * Kameradan gelen yerel dosyayı contentResolver'a hiç sokmadan doğrudan optimize eder.
+     */
+    fun importFromTempFile(context: Context, tempFilePath: String): Result<String> {
+        val appContext = context.applicationContext
+        val file = File(tempFilePath)
+        if (!file.exists() || file.length() == 0L) {
+            runCatching { if (file.exists()) file.delete() }
+            return Result.failure(IllegalStateException("Kamera fotoğrafı kaydedilemedi."))
+        }
+        val result = optimizeLocalImageFile(appContext, file)
+        runCatching { file.delete() }
+        return result
+    }
+
+    private fun optimizeLocalImageFile(context: Context, sourceFile: File): Result<String> = runCatching {
+        val decoded: Bitmap = decodeFileSafely(sourceFile)
+            ?: throw IllegalStateException("Görsel formatı çözümlenemedi.")
 
         val photosDir = File(context.applicationContext.filesDir, ITEM_PHOTOS_DIR).apply {
             if (!exists()) mkdirs()
@@ -77,26 +134,79 @@ object PhotoStorageManager {
         val fileName = "item_${UUID.randomUUID()}.jpg"
         val targetFile = File(photosDir, fileName)
 
-        FileOutputStream(targetFile).use { out ->
-            if (!oriented.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
-                throw IllegalStateException("Fotoğraf dosyası sıkıştırılamadı.")
+        try {
+            FileOutputStream(targetFile).use { out ->
+                if (!decoded.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+                    throw IllegalStateException("Fotoğraf dosyası sıkıştırılamadı.")
+                }
             }
+        } finally {
+            decoded.recycle()
         }
-        oriented.recycle()
+
+        if (!targetFile.exists() || targetFile.length() == 0L) {
+            throw IllegalStateException("Sıkıştırılmış fotoğraf diske yazılamadı.")
+        }
 
         val relativePath = "$ITEM_PHOTOS_DIR/$fileName"
         bitmapCache.remove(relativePath)
         relativePath
     }
 
-    fun importFromTempFile(context: Context, tempFilePath: String): Result<String> {
-        val file = File(tempFilePath)
-        if (!file.exists() || file.length() == 0L) {
-            return Result.failure(IllegalStateException("Kamera fotoğrafı kaydedilemedi."))
+    private fun decodeFileSafely(sourceFile: File): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val modernBitmap = runCatching {
+                val source = ImageDecoder.createSource(sourceFile)
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.isMutableRequired = false
+                    val srcW = info.size.width
+                    val srcH = info.size.height
+                    val maxSide = maxOf(srcW, srcH)
+                    if (maxSide > MAX_DIMENSION_PX && maxSide > 0) {
+                        val ratio = MAX_DIMENSION_PX.toFloat() / maxSide.toFloat()
+                        val targetW = (srcW * ratio).toInt().coerceAtLeast(1)
+                        val targetH = (srcH * ratio).toInt().coerceAtLeast(1)
+                        decoder.setTargetSize(targetW, targetH)
+                    }
+                }
+            }.getOrNull()
+            if (modernBitmap != null) return modernBitmap
         }
-        val result = importAndOptimizePhoto(context, Uri.fromFile(file))
-        runCatching { file.delete() }
-        return result
+
+        // API 24-27 ve yedek yol: BitmapFactory.decodeFile + ExifInterface
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+        val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, MAX_DIMENSION_PX)
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val rawBitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOpts) ?: return null
+
+        val rotation = readExifRotationFromFile(sourceFile)
+        val oriented = rotateAndScaleIfNeeded(rawBitmap, rotation, MAX_DIMENSION_PX)
+        if (oriented !== rawBitmap) {
+            rawBitmap.recycle()
+        }
+        return oriented
+    }
+
+    /**
+     * Buluta yüklenen fotoğrafın yerel kopyasını uzak önbelleğe de yazar;
+     * böylece ilan yayınlandığında ana sayfa kartında fotoğraf 0 ms gecikmeyle görünür.
+     */
+    fun seedRemoteCacheFromLocal(context: Context, localPhotoPath: String, remotePhotoUrl: String) {
+        if (localPhotoPath.isBlank() || remotePhotoUrl.isBlank()) return
+        runCatching {
+            val appContext = context.applicationContext
+            val localFile = resolvePhotoFile(appContext, localPhotoPath) ?: return@runCatching
+            val cacheDir = File(appContext.cacheDir, REMOTE_CACHE_DIR).apply {
+                if (!exists()) mkdirs()
+            }
+            val remoteCacheFile = File(cacheDir, "${sha256Short(remotePhotoUrl)}.jpg")
+            localFile.copyTo(remoteCacheFile, overwrite = true)
+            decodeFileDownsampled(remoteCacheFile)?.let { img ->
+                bitmapCache.put(remotePhotoUrl, img)
+            }
+        }
     }
 
     fun resolvePhotoFile(context: Context, photoPath: String): File? {
@@ -150,7 +260,6 @@ object PhotoStorageManager {
             }
         }
 
-        // Disk önbelleğinde yoksa Supabase Storage'dan HTTPS ile indirip kalıcı önbelleğe al
         val downloaded = runCatching {
             val conn = (URL(photoUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -188,16 +297,14 @@ object PhotoStorageManager {
         BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
     }.getOrNull()
 
-    private fun readExifRotationDegrees(context: Context, uri: Uri): Float = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            val exif = ExifInterface(stream)
-            when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            }
-        } ?: 0f
+    private fun readExifRotationFromFile(file: File): Float = runCatching {
+        val exif = ExifInterface(file.absolutePath)
+        when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
     }.getOrDefault(0f)
 
     private fun rotateAndScaleIfNeeded(bitmap: Bitmap, rotationDegrees: Float, maxDim: Int): Bitmap {

@@ -84,6 +84,13 @@ class CloudSyncItemRepository(
                 syncedCount += 1
                 val uploaded = uploadRes.getOrThrow()
                 if (pendingItem.photoPath.isNotBlank()) {
+                    if (uploaded.photoUrl.isNotBlank()) {
+                        PhotoStorageManager.seedRemoteCacheFromLocal(
+                            appContext,
+                            pendingItem.photoPath,
+                            uploaded.photoUrl
+                        )
+                    }
                     PhotoStorageManager.deletePhotoFile(appContext, pendingItem.photoPath)
                 }
                 // Yeni kampüs ilanı bildirimi tetikle (arka planda, hata verirse akışı bozmaz)
@@ -147,6 +154,13 @@ class CloudSyncItemRepository(
                     cloudCache = merged
 
                     if (item.photoPath.isNotBlank()) {
+                        if (savedRemoteItem.photoUrl.isNotBlank()) {
+                            PhotoStorageManager.seedRemoteCacheFromLocal(
+                                appContext,
+                                item.photoPath,
+                                savedRemoteItem.photoUrl
+                            )
+                        }
                         PhotoStorageManager.deletePhotoFile(appContext, item.photoPath)
                     }
 
@@ -171,6 +185,51 @@ class CloudSyncItemRepository(
                     queueItemOffline(item)
                 }
             )
+        }
+
+    suspend fun updateItemPhoto(itemId: String, localPhotoPath: String): Result<List<LostItem>> =
+        withContext(Dispatchers.IO) {
+            val currentUser = sessionRepository.getCurrentUser()
+                ?: return@withContext Result.failure(UnauthorizedException("Oturum bulunamadı."))
+            val localFile = PhotoStorageManager.resolvePhotoFile(appContext, localPhotoPath)
+                ?: return@withContext Result.failure(IllegalStateException("Seçilen fotoğraf dosyası okunamadı."))
+
+            val uploadRes = sessionRepository.withValidToken { token ->
+                SupabaseClient.uploadItemPhoto(
+                    accessToken = token,
+                    userId = currentUser.uid,
+                    itemId = itemId,
+                    photoFile = localFile
+                )
+            }
+            if (uploadRes.isFailure) {
+                return@withContext Result.failure(uploadRes.exceptionOrNull()!!)
+            }
+
+            val (storagePath, rawPublicUrl) = uploadRes.getOrThrow()
+            val publicUrl = "$rawPublicUrl?v=${System.currentTimeMillis()}"
+            val patchRes = sessionRepository.withValidToken { token ->
+                SupabaseClient.updateItemPhoto(
+                    accessToken = token,
+                    itemId = itemId,
+                    photoUrl = publicUrl,
+                    photoStoragePath = storagePath
+                )
+            }
+            patchRes.map {
+                PhotoStorageManager.seedRemoteCacheFromLocal(appContext, localPhotoPath, publicUrl)
+                PhotoStorageManager.deletePhotoFile(appContext, localPhotoPath)
+                val updatedCloud = loadCloudCache().map { current ->
+                    if (current.id == itemId) {
+                        current.copy(photoUrl = publicUrl, photoStoragePath = storagePath, photoPath = "")
+                    } else {
+                        current
+                    }
+                }
+                saveListAtomic(updatedCloud, cacheFile, cacheTempFile)
+                cloudCache = updatedCloud
+                getCachedItems()
+            }
         }
 
     suspend fun updateStatus(itemId: String, newStatus: ItemStatus): Result<List<LostItem>> =
@@ -246,22 +305,23 @@ class CloudSyncItemRepository(
 
         if (item.photoPath.isNotBlank() && photoUrl.isBlank()) {
             val localFile = PhotoStorageManager.resolvePhotoFile(appContext, item.photoPath)
-            if (localFile != null) {
-                val uploadRes = sessionRepository.withValidToken { token ->
-                    SupabaseClient.uploadItemPhoto(
-                        accessToken = token,
-                        userId = currentUser.uid,
-                        itemId = item.id,
-                        photoFile = localFile
-                    )
-                }
-                if (uploadRes.isFailure) {
-                    return Result.failure(uploadRes.exceptionOrNull()!!)
-                }
-                val (uploadedPath, publicUrl) = uploadRes.getOrThrow()
-                storagePath = uploadedPath
-                photoUrl = publicUrl
+                ?: return Result.failure(
+                    IllegalStateException("Eklenen fotoğraf dosyasına erişilemedi. Lütfen fotoğrafı tekrar seçin.")
+                )
+            val uploadRes = sessionRepository.withValidToken { token ->
+                SupabaseClient.uploadItemPhoto(
+                    accessToken = token,
+                    userId = currentUser.uid,
+                    itemId = item.id,
+                    photoFile = localFile
+                )
             }
+            if (uploadRes.isFailure) {
+                return Result.failure(uploadRes.exceptionOrNull()!!)
+            }
+            val (uploadedPath, publicUrl) = uploadRes.getOrThrow()
+            storagePath = uploadedPath
+            photoUrl = publicUrl
         }
 
         val itemToInsert = item.copy(

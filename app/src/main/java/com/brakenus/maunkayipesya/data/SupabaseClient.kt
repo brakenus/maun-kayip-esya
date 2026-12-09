@@ -43,6 +43,7 @@ object SupabaseClient {
     const val PUBLISHABLE_KEY = "sb_publishable_f1uO2z8I1MeDzkfb148xjQ_nDPBD-qI"
     private const val STORAGE_BUCKET = "item-photos"
     private const val TIMEOUT_MS = 15_000
+    private const val UPLOAD_TIMEOUT_MS = 45_000
 
     private val trLocale = Locale.forLanguageTag("tr-TR")
 
@@ -230,11 +231,15 @@ object SupabaseClient {
         runCatching {
             val storagePath = "$userId/$itemId.jpg"
             val uploadUrl = "$BASE_URL/storage/v1/object/$STORAGE_BUCKET/$storagePath"
+            val fileLength = photoFile.length()
             val conn = (URL(uploadUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
+                connectTimeout = UPLOAD_TIMEOUT_MS
+                readTimeout = UPLOAD_TIMEOUT_MS
                 doOutput = true
+                if (fileLength > 0L) {
+                    setFixedLengthStreamingMode(fileLength)
+                }
                 setRequestProperty("apikey", PUBLISHABLE_KEY)
                 setRequestProperty("Authorization", "Bearer $accessToken")
                 setRequestProperty("Content-Type", "image/jpeg")
@@ -312,6 +317,27 @@ object SupabaseClient {
                 jsonBody = payload.toString()
             )
             checkHttpCode(code, body, "İlan durumu güncellenemedi.")
+        }.recoverCatching { throw mapNetworkException(it) }
+    }
+
+    suspend fun updateItemPhoto(
+        accessToken: String,
+        itemId: String,
+        photoUrl: String,
+        photoStoragePath: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("photo_url", photoUrl)
+                put("photo_storage_path", photoStoragePath)
+            }
+            val (code, body) = executeJsonRequest(
+                method = "PATCH",
+                url = "$BASE_URL/rest/v1/items?id=eq.${encode(itemId)}",
+                accessToken = accessToken,
+                jsonBody = payload.toString()
+            )
+            checkHttpCode(code, body, "İlan fotoğrafı güncellenemedi.")
         }.recoverCatching { throw mapNetworkException(it) }
     }
 

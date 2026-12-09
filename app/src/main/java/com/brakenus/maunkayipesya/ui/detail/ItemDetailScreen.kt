@@ -1,6 +1,12 @@
 package com.brakenus.maunkayipesya.ui.detail
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -31,6 +38,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -73,8 +81,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import com.brakenus.maunkayipesya.data.PhotoStorageManager
 import com.brakenus.maunkayipesya.data.UserProfile
 import com.brakenus.maunkayipesya.data.rememberSavedItemPhoto
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import com.brakenus.maunkayipesya.model.ClaimStatus
 import com.brakenus.maunkayipesya.model.ItemClaim
 import com.brakenus.maunkayipesya.model.ItemStatus
@@ -101,6 +114,7 @@ fun ItemDetailScreen(
     currentUser: UserProfile,
     claimsForItem: List<ItemClaim>,
     onBack: () -> Unit,
+    onAttachPhoto: suspend (localPhotoPath: String) -> String?,
     onSubmitClaim: suspend (answer: String, contactNote: String) -> String?,
     onApproveClaim: (ItemClaim) -> Unit,
     onRejectClaim: (ItemClaim) -> Unit,
@@ -120,10 +134,121 @@ fun ItemDetailScreen(
     var contactNote by rememberSaveable(item.id) { mutableStateOf("") }
     var claimError by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
     var isSubmittingClaim by rememberSaveable(item.id) { mutableStateOf(false) }
+    var isUploadingPhoto by rememberSaveable(item.id) { mutableStateOf(false) }
+    var photoUploadNotice by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    var pendingDetailCameraPath by rememberSaveable(item.id) { mutableStateOf("") }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var showFullPhotoDialog by rememberSaveable { mutableStateOf(false) }
 
     val photoBitmap = rememberSavedItemPhoto(item.photoPath, item.photoUrl)
+
+    val uploadImportedPath: (String) -> Unit = { localPath ->
+        scope.launch {
+            isUploadingPhoto = true
+            photoUploadNotice = null
+            val err = onAttachPhoto(localPath)
+            isUploadingPhoto = false
+            if (err != null) {
+                PhotoStorageManager.deletePhotoFile(context, localPath)
+                photoUploadNotice = err
+            } else {
+                photoUploadNotice = null
+            }
+        }
+    }
+
+    val detailTakePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { captured ->
+        val saved = PhotoStorageManager.consumePendingCameraPath(context)
+        val tempPath = pendingDetailCameraPath.ifBlank { saved }
+        pendingDetailCameraPath = ""
+        if (captured && tempPath.isNotBlank()) {
+            isUploadingPhoto = true
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    PhotoStorageManager.importFromTempFile(context, tempPath)
+                }
+                imported.fold(
+                    onSuccess = { uploadImportedPath(it) },
+                    onFailure = { err ->
+                        isUploadingPhoto = false
+                        photoUploadNotice = "Fotoğraf işlenemedi: ${err.message ?: "hata"}"
+                    }
+                )
+            }
+        } else if (tempPath.isNotBlank()) {
+            runCatching { File(tempPath).delete() }
+        }
+    }
+
+    val handleDetailGalleryUri: (Uri?) -> Unit = { uri ->
+        if (uri != null) {
+            isUploadingPhoto = true
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    PhotoStorageManager.importAndOptimizePhoto(context, uri)
+                }
+                imported.fold(
+                    onSuccess = { uploadImportedPath(it) },
+                    onFailure = { err ->
+                        isUploadingPhoto = false
+                        photoUploadNotice = "Fotoğraf okunamadı: ${err.message ?: "hata"}"
+                    }
+                )
+            }
+        }
+    }
+
+    val detailPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = handleDetailGalleryUri
+    )
+
+    val detailLegacyGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+        onResult = handleDetailGalleryUri
+    )
+
+    val launchDetailGallery: () -> Unit = {
+        runCatching {
+            detailPhotoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }.onFailure {
+            runCatching { detailLegacyGalleryLauncher.launch("image/*") }
+                .onFailure { photoUploadNotice = "Galeri açılamadı." }
+        }
+    }
+
+    val launchDetailCamera: () -> Unit = {
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            photoUploadNotice = "Cihazda kamera bulunamadı. Galeriden seçebilirsiniz."
+        } else {
+            PhotoStorageManager.createTempCameraFile(context).fold(
+                onSuccess = { (file, uri) ->
+                    pendingDetailCameraPath = file.absolutePath
+                    runCatching { detailTakePictureLauncher.launch(uri) }.onFailure {
+                        pendingDetailCameraPath = ""
+                        PhotoStorageManager.clearPendingCameraPath(context)
+                        runCatching { file.delete() }
+                        photoUploadNotice = "Kamera açılamadı. Galeriden fotoğraf seçebilirsiniz."
+                    }
+                },
+                onFailure = { photoUploadNotice = "Kamera dosyası oluşturulamadı." }
+            )
+        }
+    }
+
+    val detailCameraPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchDetailCamera()
+        } else {
+            photoUploadNotice = "Kamera izni reddedildi. Galeriden fotoğraf ekleyebilirsiniz."
+        }
+    }
 
     if (showFullPhotoDialog && photoBitmap != null) {
         Dialog(
@@ -348,6 +473,107 @@ fun ItemDetailScreen(
                         .align(Alignment.BottomEnd)
                         .padding(14.dp)
                 )
+            }
+
+            // İlan sahibi için doğrudan fotoğraf ekleme / güncelleme çubuğu
+            if (isOwner && !item.pendingSync) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, MaunBorder)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isUploadingPhoto) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CircularProgressIndicator(
+                                    color = MaunCrimson,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Fotoğraf Supabase Storage'a yükleniyor...",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaunTextDark
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val granted = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.CAMERA
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (granted) launchDetailCamera()
+                                        else detailCameraPermLauncher.launch(Manifest.permission.CAMERA)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CameraAlt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (photoBitmap == null) "Kamerayla Ekle" else "Fotoğrafı Yenile",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = launchDetailGallery,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, MaunCrimson)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PhotoLibrary,
+                                        contentDescription = null,
+                                        tint = MaunCrimson,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Galeriden Ekle",
+                                        color = MaunCrimson,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        if (photoUploadNotice != null) {
+                            Text(
+                                text = photoUploadNotice!!,
+                                color = MaunCrimson,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
             }
 
             // İlan Bilgileri

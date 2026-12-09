@@ -2,7 +2,9 @@ package com.brakenus.maunkayipesya.ui.create
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -89,6 +91,7 @@ import com.brakenus.maunkayipesya.ui.theme.MaunCrimsonDark
 import com.brakenus.maunkayipesya.ui.theme.MaunRoseSoft
 import com.brakenus.maunkayipesya.ui.theme.MaunTextDark
 import com.brakenus.maunkayipesya.ui.theme.MaunTextMuted
+import com.brakenus.maunkayipesya.ui.theme.StatusSecurityBg
 import com.brakenus.maunkayipesya.ui.theme.StatusSecurityText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -132,7 +135,8 @@ fun CreateItemScreen(
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { captured ->
-        val tempPath = pendingCameraTempPath
+        val savedPending = PhotoStorageManager.consumePendingCameraPath(context)
+        val tempPath = pendingCameraTempPath.ifBlank { savedPending }
         pendingCameraTempPath = ""
         if (captured && tempPath.isNotBlank()) {
             isProcessingPhoto = true
@@ -152,8 +156,8 @@ fun CreateItemScreen(
                         cameraPermissionDenied = false
                         photoNotice = null
                     },
-                    onFailure = {
-                        photoNotice = "Çekilen fotoğraf işlenemedi. Galeriden seçim yapabilirsiniz."
+                    onFailure = { err ->
+                        photoNotice = "Çekilen fotoğraf işlenemedi (${err.message ?: "format hatası"}). Galeriden seçim yapabilirsiniz."
                     }
                 )
             }
@@ -162,9 +166,7 @@ fun CreateItemScreen(
         }
     }
 
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
+    val handlePickedGalleryUri: (Uri?) -> Unit = { uri ->
         if (uri != null) {
             isProcessingPhoto = true
             photoNotice = null
@@ -182,19 +184,35 @@ fun CreateItemScreen(
                         photoPath = savedRelativePath
                         photoNotice = null
                     },
-                    onFailure = {
-                        photoNotice = "Seçilen fotoğraf yüklenemedi. Lütfen başka bir görsel deneyin."
+                    onFailure = { err ->
+                        photoNotice = "Seçilen fotoğraf yüklenemedi (${err.message ?: "okuma hatası"}). Lütfen başka bir görsel deneyin."
                     }
                 )
             }
         }
     }
 
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = handlePickedGalleryUri
+    )
+
+    val legacyGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+        onResult = handlePickedGalleryUri
+    )
+
     val launchGalleryPicker: () -> Unit = {
         runCatching {
-            galleryLauncher.launch("image/*")
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
         }.onFailure {
-            photoNotice = "Bu cihazda galeri seçici açılamadı."
+            runCatching {
+                legacyGalleryLauncher.launch("image/*")
+            }.onFailure {
+                photoNotice = "Bu cihazda galeri seçici açılamadı."
+            }
         }
     }
 
@@ -211,13 +229,14 @@ fun CreateItemScreen(
                         takePictureLauncher.launch(uri)
                     }.onFailure {
                         pendingCameraTempPath = ""
+                        PhotoStorageManager.clearPendingCameraPath(context)
                         runCatching { file.delete() }
                         cameraPermissionDenied = true
                         photoNotice = "Kamera uygulaması başlatılamadı. Galeriden fotoğraf seçebilirsiniz."
                     }
                 },
-                onFailure = {
-                    photoNotice = "Kamera dosyası hazırlanamadı. Galeriden seçim yapabilirsiniz."
+                onFailure = { err ->
+                    photoNotice = "Kamera dosyası hazırlanamadı (${err.message ?: "depolama hatası"}). Galeriden seçim yapabilirsiniz."
                 }
             )
         }
@@ -396,6 +415,19 @@ fun CreateItemScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = StatusSecurityBg,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "✓ Fotoğraf hazır — İlanı yayınladığınızda bulut depolamaya yüklenecek.",
+                                            color = StatusSecurityText,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                        )
                                     }
                                 } else {
                                     Text(
@@ -752,6 +784,20 @@ fun CreateItemScreen(
                                             .height(160.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                     )
+                                } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaunRoseSoft,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "Bu ilana fotoğraf eklenmedi. İsterseniz 1. adıma dönüp kamera veya galeriden fotoğraf ekleyebilirsiniz.",
+                                            color = MaunCrimsonDark,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(10.dp)
+                                        )
+                                    }
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

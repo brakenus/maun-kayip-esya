@@ -471,6 +471,30 @@ class MainActivity : ComponentActivity() {
                                                         overlayType = OVERLAY_NONE
                                                         overlayItemId = ""
                                                     },
+                                                    onAttachPhoto = { localPhotoPath ->
+                                                        if (!connectivity.recheck()) {
+                                                            dismissedOfflineDialog = false
+                                                            "Fotoğraf yüklemek için internet bağlantısı gereklidir."
+                                                        } else {
+                                                            itemRepository.updateItemPhoto(
+                                                                itemId = selectedItem.id,
+                                                                localPhotoPath = localPhotoPath
+                                                            ).fold(
+                                                                onSuccess = { updatedItems ->
+                                                                    items = updatedItems
+                                                                    scope.launch {
+                                                                        snackbarHostState.showSnackbar(
+                                                                            "İlan fotoğrafı bulut depolamaya yüklendi."
+                                                                        )
+                                                                    }
+                                                                    null
+                                                                },
+                                                                onFailure = { err ->
+                                                                    err.message ?: "Fotoğraf buluta yüklenemedi."
+                                                                }
+                                                            )
+                                                        }
+                                                    },
                                                     onSubmitClaim = { answer, note ->
                                                         if (!connectivity.recheck()) {
                                                             dismissedOfflineDialog = false
