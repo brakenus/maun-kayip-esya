@@ -299,7 +299,7 @@ fun ProfileScreen(
                     icon = Icons.Rounded.Info,
                     title = "Hakkında",
                     onClick = {
-                        dialogTitle = "MAUN Kayıp Eşya • v0.4.1"
+                        dialogTitle = "MAUN Kayıp Eşya • v0.4.2"
                         dialogMessage = "Muş Alparslan Üniversitesi kampüsü için Supabase (Auth, PostgreSQL, Storage) ve Firebase Cloud Messaging (FCM) altyapısıyla geliştirilen merkezi kayıp ve bulunan eşya takip uygulaması."
                     }
                 )

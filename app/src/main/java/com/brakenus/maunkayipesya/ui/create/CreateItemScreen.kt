@@ -105,6 +105,7 @@ import java.util.UUID
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateItemScreen(
+    initialStatus: ItemStatus = ItemStatus.LOST,
     isSaving: Boolean = false,
     onBack: () -> Unit,
     onSave: (LostItem) -> Unit
@@ -115,7 +116,7 @@ fun CreateItemScreen(
     var step by rememberSaveable { mutableIntStateOf(1) }
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
-    var selectedStatusName by rememberSaveable { mutableStateOf(ItemStatus.LOST.name) }
+    var selectedStatusName by rememberSaveable(initialStatus.name) { mutableStateOf(initialStatus.name) }
     val selectedStatus = ItemStatus.entries.firstOrNull { it.name == selectedStatusName } ?: ItemStatus.LOST
     var selectedCategory by rememberSaveable { mutableStateOf(MaunPresets.categories.first()) }
     var locationScopeName by rememberSaveable { mutableStateOf(LocationScope.ON_CAMPUS.name) }

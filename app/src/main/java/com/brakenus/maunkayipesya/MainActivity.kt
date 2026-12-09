@@ -120,6 +120,8 @@ class MainActivity : ComponentActivity() {
                 var overlayItemId by rememberSaveable { mutableStateOf("") }
                 var myListingsInitialTab by rememberSaveable { mutableIntStateOf(0) }
                 var listingsLocationFilter by rememberSaveable { mutableStateOf("") }
+                var listingsStatusFilterName by rememberSaveable { mutableStateOf("") }
+                var createInitialStatusName by rememberSaveable { mutableStateOf(ItemStatus.LOST.name) }
 
                 var currentUser by remember { mutableStateOf(sessionRepository.getCurrentUser()) }
                 var items by remember { mutableStateOf(itemRepository.getCachedItems()) }
@@ -404,7 +406,11 @@ class MainActivity : ComponentActivity() {
                                 Box(modifier = Modifier.weight(1f)) {
                                     when (overlayType) {
                                         OVERLAY_CREATE -> {
+                                            val initialStatus = ItemStatus.entries
+                                                .firstOrNull { it.name == createInitialStatusName }
+                                                ?: ItemStatus.LOST
                                             CreateItemScreen(
+                                                initialStatus = initialStatus,
                                                 isSaving = isSavingItem,
                                                 onBack = {
                                                     if (!isSavingItem) overlayType = OVERLAY_NONE
@@ -450,7 +456,10 @@ class MainActivity : ComponentActivity() {
                                                     overlayItemId = id
                                                     overlayType = OVERLAY_DETAIL
                                                 },
-                                                onCreateItemClick = { overlayType = OVERLAY_CREATE },
+                                                onCreateItemClick = {
+                                                    createInitialStatusName = ItemStatus.LOST.name
+                                                    overlayType = OVERLAY_CREATE
+                                                },
                                                 onApproveClaim = approveClaimAction,
                                                 onRejectClaim = rejectClaimAction
                                             )
@@ -580,10 +589,12 @@ class MainActivity : ComponentActivity() {
                                                                 selected = isSelected,
                                                                 onClick = {
                                                                     if (tab == MainTab.CREATE) {
+                                                                        createInitialStatusName = ItemStatus.LOST.name
                                                                         overlayType = OVERLAY_CREATE
                                                                     } else {
                                                                         if (tab != MainTab.LISTINGS) {
                                                                             listingsLocationFilter = ""
+                                                                            listingsStatusFilterName = ""
                                                                         }
                                                                         selectedTabName = tab.name
                                                                     }
@@ -617,17 +628,32 @@ class MainActivity : ComponentActivity() {
                                                 when (selectedTab) {
                                                     MainTab.HOME -> {
                                                         HomeScreen(
+                                                            currentUser = loggedInUser,
                                                             items = items,
                                                             pendingClaimsCount = pendingIncomingCount,
                                                             pendingSyncCount = pendingSyncCount,
                                                             isSyncing = isSyncing,
-                                                            onAddClick = { overlayType = OVERLAY_CREATE },
+                                                            onQuickCreateClick = { status ->
+                                                                createInitialStatusName = status.name
+                                                                overlayType = OVERLAY_CREATE
+                                                            },
                                                             onItemClick = { item ->
                                                                 overlayItemId = item.id
                                                                 overlayType = OVERLAY_DETAIL
                                                             },
-                                                            onSeeAllClick = {
+                                                            onExploreCatalogClick = {
                                                                 listingsLocationFilter = ""
+                                                                listingsStatusFilterName = ""
+                                                                selectedTabName = MainTab.LISTINGS.name
+                                                            },
+                                                            onOpenStatusInCatalog = { status ->
+                                                                listingsLocationFilter = ""
+                                                                listingsStatusFilterName = status.name
+                                                                selectedTabName = MainTab.LISTINGS.name
+                                                            },
+                                                            onOpenBuildingInCatalog = { building ->
+                                                                listingsLocationFilter = building
+                                                                listingsStatusFilterName = ""
                                                                 selectedTabName = MainTab.LISTINGS.name
                                                             },
                                                             onOpenClaims = {
@@ -649,7 +675,10 @@ class MainActivity : ComponentActivity() {
                                                     MainTab.LISTINGS -> {
                                                         ListingsScreen(
                                                             items = items,
+                                                            currentUserUid = loggedInUser.uid,
+                                                            currentUserEmail = loggedInUser.email,
                                                             initialLocationFilter = listingsLocationFilter,
+                                                            initialStatusFilterName = listingsStatusFilterName,
                                                             onItemClick = { item ->
                                                                 overlayItemId = item.id
                                                                 overlayType = OVERLAY_DETAIL
@@ -665,6 +694,7 @@ class MainActivity : ComponentActivity() {
                                                             onRetryConnection = handleRetryConnection,
                                                             onLocationFilterClick = { keyword ->
                                                                 listingsLocationFilter = keyword
+                                                                listingsStatusFilterName = ""
                                                                 selectedTabName = MainTab.LISTINGS.name
                                                             },
                                                             modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
