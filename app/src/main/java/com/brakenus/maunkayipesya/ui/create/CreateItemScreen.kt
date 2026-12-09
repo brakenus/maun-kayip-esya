@@ -1,6 +1,11 @@
 package com.brakenus.maunkayipesya.ui.create
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,8 +28,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Apartment
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -32,6 +41,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,11 +66,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.brakenus.maunkayipesya.data.PhotoStorageManager
+import com.brakenus.maunkayipesya.data.rememberSavedItemPhoto
 import com.brakenus.maunkayipesya.model.ItemStatus
 import com.brakenus.maunkayipesya.model.LocationScope
 import com.brakenus.maunkayipesya.model.LostItem
@@ -69,10 +85,15 @@ import com.brakenus.maunkayipesya.ui.components.categoryIcon
 import com.brakenus.maunkayipesya.ui.theme.MaunBackground
 import com.brakenus.maunkayipesya.ui.theme.MaunBorder
 import com.brakenus.maunkayipesya.ui.theme.MaunCrimson
+import com.brakenus.maunkayipesya.ui.theme.MaunCrimsonDark
 import com.brakenus.maunkayipesya.ui.theme.MaunRoseSoft
 import com.brakenus.maunkayipesya.ui.theme.MaunTextDark
 import com.brakenus.maunkayipesya.ui.theme.MaunTextMuted
 import com.brakenus.maunkayipesya.ui.theme.StatusSecurityText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -84,6 +105,9 @@ fun CreateItemScreen(
     onBack: () -> Unit,
     onSave: (LostItem) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var step by rememberSaveable { mutableIntStateOf(1) }
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
@@ -96,7 +120,133 @@ fun CreateItemScreen(
     var securityUnit by rememberSaveable { mutableStateOf("") }
     var verificationQuestion by rememberSaveable { mutableStateOf("") }
     var verificationAnswer by rememberSaveable { mutableStateOf("") }
+    var photoPath by rememberSaveable { mutableStateOf("") }
+    var pendingCameraTempPath by rememberSaveable { mutableStateOf("") }
+    var cameraPermissionDenied by rememberSaveable { mutableStateOf(false) }
+    var photoNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    var isProcessingPhoto by rememberSaveable { mutableStateOf(false) }
     var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val previewBitmap = rememberSavedItemPhoto(photoPath)
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { captured ->
+        val tempPath = pendingCameraTempPath
+        pendingCameraTempPath = ""
+        if (captured && tempPath.isNotBlank()) {
+            isProcessingPhoto = true
+            photoNotice = null
+            scope.launch {
+                val previousPath = photoPath
+                val imported = withContext(Dispatchers.IO) {
+                    PhotoStorageManager.importFromTempFile(context, tempPath)
+                }
+                isProcessingPhoto = false
+                imported.fold(
+                    onSuccess = { savedRelativePath ->
+                        if (previousPath.isNotBlank() && previousPath != savedRelativePath) {
+                            PhotoStorageManager.deletePhotoFile(context, previousPath)
+                        }
+                        photoPath = savedRelativePath
+                        cameraPermissionDenied = false
+                        photoNotice = null
+                    },
+                    onFailure = {
+                        photoNotice = "Çekilen fotoğraf işlenemedi. Galeriden seçim yapabilirsiniz."
+                    }
+                )
+            }
+        } else if (tempPath.isNotBlank()) {
+            runCatching { File(tempPath).delete() }
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            isProcessingPhoto = true
+            photoNotice = null
+            scope.launch {
+                val previousPath = photoPath
+                val imported = withContext(Dispatchers.IO) {
+                    PhotoStorageManager.importAndOptimizePhoto(context, uri)
+                }
+                isProcessingPhoto = false
+                imported.fold(
+                    onSuccess = { savedRelativePath ->
+                        if (previousPath.isNotBlank() && previousPath != savedRelativePath) {
+                            PhotoStorageManager.deletePhotoFile(context, previousPath)
+                        }
+                        photoPath = savedRelativePath
+                        photoNotice = null
+                    },
+                    onFailure = {
+                        photoNotice = "Seçilen fotoğraf yüklenemedi. Lütfen başka bir görsel deneyin."
+                    }
+                )
+            }
+        }
+    }
+
+    val launchGalleryPicker: () -> Unit = {
+        runCatching {
+            galleryLauncher.launch("image/*")
+        }.onFailure {
+            photoNotice = "Bu cihazda galeri seçici açılamadı."
+        }
+    }
+
+    val launchCameraCapture: () -> Unit = {
+        val hasCamera = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+        if (!hasCamera) {
+            cameraPermissionDenied = true
+            photoNotice = "Bu cihazda kamera donanımı bulunamadı. Galeriden fotoğraf seçebilirsiniz."
+        } else {
+            PhotoStorageManager.createTempCameraFile(context).fold(
+                onSuccess = { (file, uri) ->
+                    pendingCameraTempPath = file.absolutePath
+                    runCatching {
+                        takePictureLauncher.launch(uri)
+                    }.onFailure {
+                        pendingCameraTempPath = ""
+                        runCatching { file.delete() }
+                        cameraPermissionDenied = true
+                        photoNotice = "Kamera uygulaması başlatılamadı. Galeriden fotoğraf seçebilirsiniz."
+                    }
+                },
+                onFailure = {
+                    photoNotice = "Kamera dosyası hazırlanamadı. Galeriden seçim yapabilirsiniz."
+                }
+            )
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            cameraPermissionDenied = false
+            photoNotice = null
+            launchCameraCapture()
+        } else {
+            cameraPermissionDenied = true
+            photoNotice = "Kamera izni reddedildi. Eşya fotoğrafını galerinizden seçerek güvenle ekleyebilirsiniz."
+        }
+    }
+
+    val onCameraClick: () -> Unit = {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     Scaffold(
         containerColor = MaunBackground,
@@ -173,6 +323,211 @@ fun CreateItemScreen(
                                 onClick = { selectedStatusName = ItemStatus.AT_SECURITY.name },
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+
+                        SectionLabel("Eşya Fotoğrafı (Kamera / Galeri)")
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(
+                                1.dp,
+                                if (cameraPermissionDenied) MaunCrimson else MaunBorder
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (isProcessingPhoto) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(140.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = MaunCrimson,
+                                                modifier = Modifier.size(30.dp)
+                                            )
+                                            Text(
+                                                text = "Fotoğraf hazırlanıyor...",
+                                                fontSize = 12.sp,
+                                                color = MaunTextMuted
+                                            )
+                                        }
+                                    }
+                                } else if (previewBitmap != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(172.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                    ) {
+                                        Image(
+                                            bitmap = previewBitmap,
+                                            contentDescription = "Eşya Fotoğrafı Önizleme",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Surface(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(8.dp),
+                                            shape = CircleShape,
+                                            color = Color.Black.copy(alpha = 0.62f)
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    PhotoStorageManager.deletePhotoFile(context, photoPath)
+                                                    photoPath = ""
+                                                },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "Fotoğrafı Kaldır",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = "Kayıp veya bulunan eşyanın fotoğrafını kamerayla çekerek eşleşme hızını artırabilirsiniz.",
+                                        fontSize = 12.sp,
+                                        color = MaunTextMuted,
+                                        lineHeight = 17.sp
+                                    )
+                                }
+
+                                if (photoNotice != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaunRoseSoft,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Info,
+                                                contentDescription = null,
+                                                tint = MaunCrimson,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = photoNotice!!,
+                                                color = MaunCrimsonDark,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                lineHeight = 16.sp
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (cameraPermissionDenied) {
+                                    Button(
+                                        onClick = launchGalleryPicker,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(44.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PhotoLibrary,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Galeriden Fotoğraf Seç",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = onCameraClick,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(40.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, MaunBorder)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CameraAlt,
+                                            contentDescription = null,
+                                            tint = MaunTextDark,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Kamera İznini Tekrar Dene",
+                                            fontSize = 12.sp,
+                                            color = MaunTextDark
+                                        )
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = onCameraClick,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(44.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CameraAlt,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (photoPath.isBlank()) "Kamerayla Çek" else "Yeniden Çek",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = launchGalleryPicker,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(44.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, MaunCrimson)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PhotoLibrary,
+                                                contentDescription = null,
+                                                tint = MaunCrimson,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Galeriden Seç",
+                                                color = MaunCrimson,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         SectionLabel("Eşya Başlığı *")
@@ -398,6 +753,17 @@ fun CreateItemScreen(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                if (previewBitmap != null) {
+                                    Image(
+                                        bitmap = previewBitmap,
+                                        contentDescription = "İlan Fotoğrafı",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(160.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                    )
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -508,7 +874,8 @@ fun CreateItemScreen(
                                         } else {
                                             ""
                                         },
-                                        createdAt = formatter.format(Date())
+                                        createdAt = formatter.format(Date()),
+                                        photoPath = photoPath
                                     )
                                     onSave(newItem)
                                 }

@@ -1,7 +1,9 @@
 package com.brakenus.maunkayipesya.ui.detail
 
 import android.content.Intent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +23,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,10 +56,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.brakenus.maunkayipesya.data.rememberSavedItemPhoto
 import com.brakenus.maunkayipesya.model.ItemStatus
 import com.brakenus.maunkayipesya.model.LostItem
 import com.brakenus.maunkayipesya.ui.components.StatusBadge
@@ -82,6 +90,47 @@ fun ItemDetailScreen(
     var userAnswer by remember(item.id) { mutableStateOf("") }
     var verificationState by remember(item.id) { mutableStateOf<Boolean?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showFullPhotoDialog by remember { mutableStateOf(false) }
+    val photoBitmap = rememberSavedItemPhoto(item.photoPath)
+
+    if (showFullPhotoDialog && photoBitmap != null) {
+        Dialog(
+            onDismissRequest = { showFullPhotoDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.92f))
+                    .clickable { showFullPhotoDialog = false },
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    bitmap = photoBitmap,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                )
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(20.dp),
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.2f)
+                ) {
+                    IconButton(onClick = { showFullPhotoDialog = false }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Kapat",
+                            tint = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     if (showDeleteDialog) {
         AlertDialog(
@@ -165,32 +214,87 @@ fun ItemDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Görsel Hero Kartı
+            // Görsel Hero Kartı (Kamera/Galeri fotoğrafı varsa gerçek fotoğraf, yoksa kurumsal ikon)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(176.dp)
+                    .height(if (photoBitmap != null) 216.dp else 176.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(
                         Brush.linearGradient(
                             colors = listOf(Color(0xFF23171B), MaunCrimsonDark, Color(0xFF3E1019))
                         )
                     )
+                    .then(
+                        if (photoBitmap != null) {
+                            Modifier.clickable { showFullPhotoDialog = true }
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
-                Surface(
-                    modifier = Modifier
-                        .size(84.dp)
-                        .align(Alignment.Center),
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.14f)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = categoryIcon(item.category),
-                            contentDescription = item.category,
-                            tint = Color.White,
-                            modifier = Modifier.size(44.dp)
-                        )
+                if (photoBitmap != null) {
+                    Image(
+                        bitmap = photoBitmap,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 0.28f),
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.56f)
+                                    )
+                                )
+                            )
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(12.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black.copy(alpha = 0.55f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ZoomIn,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Büyütmek için dokunun",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        modifier = Modifier
+                            .size(84.dp)
+                            .align(Alignment.Center),
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.14f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = categoryIcon(item.category),
+                                contentDescription = item.category,
+                                tint = Color.White,
+                                modifier = Modifier.size(44.dp)
+                            )
+                        }
                     }
                 }
 
@@ -203,9 +307,9 @@ fun ItemDetailScreen(
 
                 Text(
                     text = item.category,
-                    color = Color.White.copy(alpha = 0.8f),
+                    color = Color.White.copy(alpha = 0.9f),
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(14.dp)

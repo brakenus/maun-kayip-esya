@@ -1,6 +1,7 @@
 package com.brakenus.maunkayipesya.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,21 +10,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,10 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.brakenus.maunkayipesya.data.rememberSavedItemPhoto
 import com.brakenus.maunkayipesya.model.ItemStatus
 import com.brakenus.maunkayipesya.model.LostItem
 import com.brakenus.maunkayipesya.ui.theme.MaunBorder
@@ -64,7 +70,7 @@ fun categoryIcon(category: String): ImageVector = when {
     category.contains("Cüzdan", ignoreCase = true) || category.contains("Çanta", ignoreCase = true) ->
         Icons.Rounded.AccountBalanceWallet
     category.contains("Kitap", ignoreCase = true) || category.contains("Not", ignoreCase = true) ->
-        Icons.Rounded.MenuBook
+        Icons.AutoMirrored.Rounded.MenuBook
     category.contains("Anahtar", ignoreCase = true) ->
         Icons.Rounded.Key
     category.contains("Giyim", ignoreCase = true) ->
@@ -173,19 +179,46 @@ fun LostItemCard(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val photoBitmap = rememberSavedItemPhoto(item.photoPath)
             Box(
                 modifier = Modifier
-                    .size(58.dp)
+                    .size(62.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaunRoseSoft.copy(alpha = 0.7f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = categoryIcon(item.category),
-                    contentDescription = item.category,
-                    tint = MaunCrimson,
-                    modifier = Modifier.size(28.dp)
-                )
+                if (photoBitmap != null) {
+                    Image(
+                        bitmap = photoBitmap,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .size(18.dp),
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.58f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.CameraAlt,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Icon(
+                        imageVector = categoryIcon(item.category),
+                        contentDescription = item.category,
+                        tint = MaunCrimson,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(12.dp))
