@@ -1,3 +1,10 @@
 <resources>
-    <style name="Theme.MaunKayipEsya" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.MaunKayipEsya" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/maun_crimson</item>
+        <item name="android:colorPrimaryDark">@color/maun_primary</item>
+        <item name="android:colorAccent">@color/maun_crimson</item>
+        <item name="android:windowBackground">@color/maun_background</item>
+        <item name="android:statusBarColor">@color/maun_crimson</item>
+        <item name="android:navigationBarColor">@color/maun_surface</item>
+    </style>
 </resources>

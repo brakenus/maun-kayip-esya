@@ -9,14 +9,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -25,21 +29,18 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,26 +61,40 @@ import com.brakenus.maunkayipesya.model.ClaimStatus
 import com.brakenus.maunkayipesya.model.ItemClaim
 import com.brakenus.maunkayipesya.model.LostItem
 import com.brakenus.maunkayipesya.ui.components.LostItemCard
+import com.brakenus.maunkayipesya.ui.theme.LatoFontFamily
 import com.brakenus.maunkayipesya.ui.theme.MaunBackground
-import com.brakenus.maunkayipesya.ui.theme.MaunBorder
-import com.brakenus.maunkayipesya.ui.theme.MaunCrimson
-import com.brakenus.maunkayipesya.ui.theme.MaunRoseSoft
+import com.brakenus.maunkayipesya.ui.theme.MaunError
+import com.brakenus.maunkayipesya.ui.theme.MaunErrorContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunOnErrorContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunOnSecondaryContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunOnTertiaryContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunOutlineVariant
+import com.brakenus.maunkayipesya.ui.theme.MaunPrimary
+import com.brakenus.maunkayipesya.ui.theme.MaunPrimaryContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunSecondary
+import com.brakenus.maunkayipesya.ui.theme.MaunSecondaryContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunSurface
+import com.brakenus.maunkayipesya.ui.theme.MaunSurfaceContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunSurfaceLow
+import com.brakenus.maunkayipesya.ui.theme.MaunTertiaryContainer
 import com.brakenus.maunkayipesya.ui.theme.MaunTextDark
 import com.brakenus.maunkayipesya.ui.theme.MaunTextMuted
+import com.brakenus.maunkayipesya.ui.theme.SoraFontFamily
+import com.brakenus.maunkayipesya.ui.theme.SplineMonoFontFamily
 import com.brakenus.maunkayipesya.ui.theme.StatusDeliveredBg
 import com.brakenus.maunkayipesya.ui.theme.StatusDeliveredText
-import com.brakenus.maunkayipesya.ui.theme.StatusFoundBg
-import com.brakenus.maunkayipesya.ui.theme.StatusFoundText
 import com.brakenus.maunkayipesya.ui.theme.StatusLostBg
 import com.brakenus.maunkayipesya.ui.theme.StatusLostText
-import com.brakenus.maunkayipesya.ui.theme.StatusSecurityBg
-import com.brakenus.maunkayipesya.ui.theme.StatusSecurityText
+
+private val CardShape = RoundedCornerShape(12.dp)
+private val InnerBoxShape = RoundedCornerShape(10.dp)
+private val PillShape = RoundedCornerShape(999.dp)
+private val HeaderBottomShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
 
 /**
  * Giriş yapan kullanıcının kendi ilanlarını, ilanlarına gelen sahiplik taleplerini
  * (Onayla / Reddet) ve başkalarına gönderdiği talepleri yönettiği ekran.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyListingsAndClaimsScreen(
     currentUser: UserProfile,
@@ -120,34 +136,82 @@ fun MyListingsAndClaimsScreen(
 
     Scaffold(
         containerColor = MaunBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = HeaderBottomShape,
+                color = MaunPrimaryContainer,
+                shadowElevation = 0.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onBack),
+                        shape = CircleShape,
+                        color = MaunPrimary
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Geri",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "İlanlarım ve Talepler",
+                            text = "İlanlarım & Talepler",
+                            fontFamily = SoraFontFamily,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
-                            fontSize = 18.sp
+                            fontSize = 18.sp,
+                            lineHeight = 24.sp,
+                            letterSpacing = (-0.2).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${myItems.size} ilanım • $pendingIncomingCount bekleyen talep",
+                            fontFamily = LatoFontFamily,
                             color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 11.sp
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Geri",
-                            tint = Color.White
-                        )
+
+                    Surface(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onCreateItemClick),
+                        shape = CircleShape,
+                        color = MaunPrimary
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Yeni İlan Oluştur",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaunCrimson)
-            )
+                }
+            }
         }
     ) { innerPadding ->
         Column(
@@ -156,44 +220,49 @@ fun MyListingsAndClaimsScreen(
                 .padding(innerPadding)
                 .background(MaunBackground)
         ) {
-            // 3 Sekmeli Yönetim Çubuğu
+            // Modern Segmented Full-Pill 3-Tab Bar
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, MaunBorder),
-                shadowElevation = 1.dp
+                shape = PillShape,
+                color = MaunSurfaceContainer,
+                border = BorderStroke(1.dp, MaunOutlineVariant),
+                shadowElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     ManagementTabChip(
-                        label = "Gelen (${incomingClaims.size})",
+                        label = "Gelen Talepler (${incomingClaims.size})",
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1.25f)
                     )
                     ManagementTabChip(
                         label = "İlanlarım (${myItems.size})",
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(0.9f)
                     )
                     ManagementTabChip(
                         label = "Taleplerim (${outgoingClaims.size})",
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(0.95f)
                     )
                 }
             }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = 24.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 when (selectedTab) {
@@ -202,7 +271,7 @@ fun MyListingsAndClaimsScreen(
                             item {
                                 EmptyManagementCard(
                                     title = "Henüz gelen sahiplik talebi yok",
-                                    subtitle = "Açtığınız ilanlara diğer öğrenciler doğrulama sorusunu yanıtlayıp talep gönderdiğinde burada listelenir."
+                                    subtitle = "Açtığın ilanlara diğer öğrenciler doğrulama sorusunu yanıtlayıp talep gönderdiğinde burada listelenir."
                                 )
                             }
                         } else {
@@ -221,8 +290,8 @@ fun MyListingsAndClaimsScreen(
                         if (myItems.isEmpty()) {
                             item {
                                 EmptyManagementCard(
-                                    title = "Henüz oluşturduğunuz ilan yok",
-                                    subtitle = "Kampüste kaybettiğiniz veya bulduğunuz bir eşyayı fotoğraflı olarak hemen paylaşabilirsiniz.",
+                                    title = "Henüz oluşturduğun ilan yok",
+                                    subtitle = "Kampüste kaybettiğin veya bulduğun bir eşyayı fotoğraflı olarak hemen paylaşabilirsin.",
                                     actionLabel = "Yeni İlan Oluştur",
                                     onActionClick = onCreateItemClick
                                 )
@@ -231,6 +300,7 @@ fun MyListingsAndClaimsScreen(
                             items(myItems, key = { it.id }) { item ->
                                 LostItemCard(
                                     item = item,
+                                    isMine = true,
                                     onClick = { onItemClick(item.id) }
                                 )
                             }
@@ -241,8 +311,8 @@ fun MyListingsAndClaimsScreen(
                         if (outgoingClaims.isEmpty()) {
                             item {
                                 EmptyManagementCard(
-                                    title = "Gönderdiğiniz sahiplik talebi yok",
-                                    subtitle = "Size ait olduğunu düşündüğünüz bir ilanın detayına girip doğrulama sorusunu yanıtlayarak talep oluşturabilirsiniz."
+                                    title = "Gönderdiğin sahiplik talebi yok",
+                                    subtitle = "Sana ait olduğunu düşündüğün bir ilanın detayına girip doğrulama sorusunu yanıtlayarak talep oluşturabilirsin."
                                 )
                             }
                         } else {
@@ -256,7 +326,13 @@ fun MyListingsAndClaimsScreen(
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(16.dp)) }
+                item {
+                    Spacer(
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .height(8.dp)
+                    )
+                }
             }
         }
     }
@@ -271,21 +347,26 @@ private fun ManagementTabChip(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(PillShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) MaunCrimson else Color.Transparent
+        shape = PillShape,
+        color = if (selected) MaunPrimaryContainer else Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Box(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = label,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontFamily = LatoFontFamily,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.1.sp,
+                fontWeight = FontWeight.Bold,
                 color = if (selected) Color.White else MaunTextMuted,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -295,21 +376,25 @@ private fun ManagementTabChip(
 @Composable
 fun ClaimStatusBadge(status: ClaimStatus, modifier: Modifier = Modifier) {
     val (bg, fg) = when (status) {
-        ClaimStatus.PENDING -> StatusFoundBg to StatusFoundText
+        ClaimStatus.PENDING -> MaunTertiaryContainer to MaunOnTertiaryContainer
         ClaimStatus.APPROVED -> StatusDeliveredBg to StatusDeliveredText
         ClaimStatus.REJECTED -> StatusLostBg to StatusLostText
     }
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = PillShape,
         color = bg
     ) {
         Text(
             text = status.label,
             color = fg,
+            fontFamily = LatoFontFamily,
             fontSize = 11.sp,
+            lineHeight = 14.sp,
+            letterSpacing = 0.2.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
         )
     }
 }
@@ -324,13 +409,15 @@ private fun IncomingClaimCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(CardShape)
             .clickable(onClick = onOpenItem),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = CardShape,
+        colors = CardDefaults.cardColors(containerColor = MaunSurface),
+        border = BorderStroke(1.dp, MaunOutlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -340,8 +427,11 @@ private fun IncomingClaimCard(
             ) {
                 Text(
                     text = claim.itemTitle,
+                    fontFamily = SoraFontFamily,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+                    lineHeight = 20.sp,
+                    letterSpacing = (-0.1).sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaunTextDark,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -354,37 +444,73 @@ private fun IncomingClaimCard(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Person,
-                    contentDescription = null,
-                    tint = MaunCrimson,
-                    modifier = Modifier.size(16.dp)
-                )
+                Surface(
+                    modifier = Modifier.size(26.dp),
+                    shape = CircleShape,
+                    color = MaunSurfaceLow,
+                    border = BorderStroke(1.dp, MaunOutlineVariant)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = MaunPrimaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
                 Text(
                     text = "${claim.claimantName} • ${claim.claimantRole}",
+                    fontFamily = LatoFontFamily,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaunTextDark
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaunTextDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = MaunBackground
+                shape = InnerBoxShape,
+                color = MaunSurfaceLow,
+                border = BorderStroke(1.dp, MaunOutlineVariant)
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Verilen Yanıt: \"${claim.answerText}\"",
-                        fontSize = 13.sp,
+                        text = "Verilen Yanıt",
+                        fontFamily = LatoFontFamily,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaunTextMuted
+                    )
+                    Text(
+                        text = "\"${claim.answerText}\"",
+                        fontFamily = LatoFontFamily,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaunTextDark
                     )
+
+                    if (claim.contactNote.isNotBlank()) {
+                        HorizontalDivider(color = MaunOutlineVariant.copy(alpha = 0.7f))
+                        Text(
+                            text = "Teslim Notu: ${claim.contactNote}",
+                            fontFamily = LatoFontFamily,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = MaunTextMuted
+                        )
+                    }
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -392,80 +518,97 @@ private fun IncomingClaimCard(
                         Icon(
                             imageVector = Icons.Rounded.VerifiedUser,
                             contentDescription = null,
-                            tint = MaunCrimson,
-                            modifier = Modifier.size(14.dp)
+                            tint = MaunSecondary,
+                            modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "Yanıtı değerlendirip Onayla veya Reddet kararı verebilirsiniz.",
+                            text = "Yanıtı kontrol edip Onayla veya Reddet kararı verebilirsin.",
+                            fontFamily = LatoFontFamily,
                             fontSize = 11.sp,
-                            color = MaunTextMuted
-                        )
-                    }
-
-                    if (claim.contactNote.isNotBlank()) {
-                        Text(
-                            text = "Teslim Notu: ${claim.contactNote}",
-                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
                             color = MaunTextMuted
                         )
                     }
                 }
             }
 
-            Text(
-                text = "Talep Tarihi: ${claim.createdAt}",
-                fontSize = 11.sp,
-                color = MaunTextMuted
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = MaunTextMuted,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = claim.createdAt,
+                    fontFamily = SplineMonoFontFamily,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaunTextMuted
+                )
+            }
 
             if (claim.status == ClaimStatus.PENDING) {
-                HorizontalDivider(color = MaunBorder)
+                HorizontalDivider(color = MaunOutlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
                         onClick = onReject,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaunCrimson)
+                            .height(42.dp),
+                        shape = PillShape,
+                        border = BorderStroke(1.dp, MaunError),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = null,
-                            tint = MaunCrimson,
+                            tint = MaunError,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Reddet",
-                            color = MaunCrimson,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            color = MaunError,
+                            fontFamily = LatoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
 
                     Button(
                         onClick = onApprove,
                         modifier = Modifier
-                            .weight(1.3f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = StatusSecurityText)
+                            .weight(1.4f)
+                            .height(42.dp),
+                        shape = PillShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaunSecondary,
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "Onayla & Teslim Et",
+                            fontFamily = LatoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -479,16 +622,36 @@ private fun OutgoingClaimCard(
     claim: ItemClaim,
     onOpenItem: () -> Unit
 ) {
+    val (statusBg, statusFg, statusMessage) = when (claim.status) {
+        ClaimStatus.PENDING -> Triple(
+            MaunTertiaryContainer.copy(alpha = 0.55f),
+            MaunOnTertiaryContainer,
+            "İlan sahibinin doğrulama onayı bekleniyor."
+        )
+        ClaimStatus.APPROVED -> Triple(
+            MaunSecondaryContainer.copy(alpha = 0.5f),
+            MaunOnSecondaryContainer,
+            "Talebin onaylandı! Eşyayı belirtilen danışma veya teslim noktasından alabilirsin."
+        )
+        ClaimStatus.REJECTED -> Triple(
+            MaunErrorContainer.copy(alpha = 0.65f),
+            MaunOnErrorContainer,
+            "Talebin ilan sahibi tarafından reddedildi."
+        )
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(CardShape)
             .clickable(onClick = onOpenItem),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = CardShape,
+        colors = CardDefaults.cardColors(containerColor = MaunSurface),
+        border = BorderStroke(1.dp, MaunOutlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -498,8 +661,11 @@ private fun OutgoingClaimCard(
             ) {
                 Text(
                     text = claim.itemTitle,
+                    fontFamily = SoraFontFamily,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+                    lineHeight = 20.sp,
+                    letterSpacing = (-0.1).sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaunTextDark,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -510,33 +676,71 @@ private fun OutgoingClaimCard(
                 ClaimStatusBadge(status = claim.status)
             }
 
-            Text(
-                text = "Gönderdiğiniz Yanıt: \"${claim.answerText}\"",
-                fontSize = 13.sp,
-                color = MaunTextDark
-            )
-
-            val statusMessage = when (claim.status) {
-                ClaimStatus.PENDING -> "İlan sahibinin onayı bekleniyor."
-                ClaimStatus.APPROVED -> "Talebiniz onaylandı! Eşyayı belirtilen danışma veya teslim noktasından alabilirsiniz."
-                ClaimStatus.REJECTED -> "Talebiniz ilan sahibi tarafından reddedildi."
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = InnerBoxShape,
+                color = MaunSurfaceLow,
+                border = BorderStroke(1.dp, MaunOutlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Gönderdiğin Yanıt: \"${claim.answerText}\"",
+                        fontFamily = LatoFontFamily,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaunTextDark
+                    )
+                    if (claim.contactNote.isNotBlank()) {
+                        Text(
+                            text = "Notun: ${claim.contactNote}",
+                            fontFamily = LatoFontFamily,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = MaunTextMuted
+                        )
+                    }
+                }
             }
-            Text(
-                text = statusMessage,
-                fontSize = 12.sp,
-                color = when (claim.status) {
-                    ClaimStatus.APPROVED -> StatusSecurityText
-                    ClaimStatus.REJECTED -> MaunCrimson
-                    ClaimStatus.PENDING -> MaunTextMuted
-                },
-                fontWeight = FontWeight.Medium
-            )
 
-            Text(
-                text = claim.createdAt,
-                fontSize = 11.sp,
-                color = MaunTextMuted
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = InnerBoxShape,
+                color = statusBg
+            ) {
+                Text(
+                    text = statusMessage,
+                    fontFamily = LatoFontFamily,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = statusFg,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = MaunTextMuted,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = claim.createdAt,
+                    fontFamily = SplineMonoFontFamily,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaunTextMuted
+                )
+            }
         }
     }
 }
@@ -550,44 +754,73 @@ private fun EmptyManagementCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        shape = CardShape,
+        colors = CardDefaults.cardColors(containerColor = MaunSurface),
+        border = BorderStroke(1.dp, MaunOutlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Inbox,
-                contentDescription = null,
-                tint = MaunCrimson.copy(alpha = 0.7f),
-                modifier = Modifier.size(36.dp)
-            )
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                color = MaunSurfaceLow,
+                border = BorderStroke(1.dp, MaunOutlineVariant)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Inbox,
+                        contentDescription = null,
+                        tint = MaunPrimaryContainer,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
             Text(
                 text = title,
+                fontFamily = SoraFontFamily,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaunTextDark
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaunTextDark,
+                textAlign = TextAlign.Center
             )
             Text(
                 text = subtitle,
+                fontFamily = LatoFontFamily,
                 fontSize = 13.sp,
+                lineHeight = 18.sp,
                 color = MaunTextMuted,
-                lineHeight = 18.sp
+                textAlign = TextAlign.Center
             )
             if (actionLabel != null && onActionClick != null) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Button(
                     onClick = onActionClick,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaunCrimson)
+                    shape = PillShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaunPrimaryContainer,
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(actionLabel, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = actionLabel,
+                        fontFamily = LatoFontFamily,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

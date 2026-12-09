@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp"
+    android:height="240dp"
+    android:viewportWidth="360"
+    android:viewportHeight="240">
+
+    <!-- Warm campus map base -->
+    <path
+        android:fillColor="#FDF1F2"
+        android:pathData="M0,0 L360,0 L360,240 L0,240 Z" />
+
+    <!-- Campus green lawn zones -->
+    <path
+        android:fillColor="#97F4D9"
+        android:fillAlpha="0.32"
+        android:pathData="M24,28 L124,28 C132,28 138,34 138,42 L138,98 C138,106 132,112 124,112 L24,112 C16,112 10,106 10,98 L10,42 C10,34 16,28 24,28 Z" />
+    <path
+        android:fillColor="#97F4D9"
+        android:fillAlpha="0.28"
+        android:pathData="M236,134 L338,134 C345,134 350,139 350,146 L350,214 C350,221 345,226 338,226 L236,226 C229,226 224,221 224,214 L224,146 C224,139 229,134 236,134 Z" />
+
+    <!-- Campus roads / walkways -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="16"
+        android:pathData="M0,126 L360,126" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="14"
+        android:pathData="M174,0 L174,240" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="10"
+        android:pathData="M0,66 L174,66 M174,182 L360,182" />
+
+    <!-- Road hairline outlines -->
+    <path
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.2"
+        android:pathData="M0,118 L167,118 M181,118 L360,118 M0,134 L167,134 M181,134 L360,134" />
+
+    <!-- Campus Buildings -->
+    <!-- Merkezi Kütüphane (top-left) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.5"
+        android:pathData="M34,38 L120,38 C124.4,38 128,41.6 128,46 L128,94 C128,98.4 124.4,102 120,102 L34,102 C29.6,102 26,98.4 26,94 L26,46 C26,41.6 29.6,38 34,38 Z" />
+    <path
+        android:fillColor="#F7EBEC"
+        android:pathData="M36,48 L118,48 L118,62 L36,62 Z" />
+    <path
+        android:fillColor="#E1BEBF"
+        android:pathData="M36,70 L94,70 L94,76 L36,76 Z M36,82 L76,82 L76,87 L36,87 Z" />
+
+    <!-- Mühendislik (top-right) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.5"
+        android:pathData="M214,32 L322,32 C326.4,32 330,35.6 330,40 L330,96 C330,100.4 326.4,104 322,104 L214,104 C209.6,104 206,100.4 206,96 L206,40 C206,35.6 209.6,32 214,32 Z" />
+    <path
+        android:fillColor="#F7EBEC"
+        android:pathData="M218,44 L318,44 L318,60 L218,60 Z" />
+    <path
+        android:fillColor="#E1BEBF"
+        android:pathData="M218,68 L286,68 L286,74 L218,74 Z M218,80 L264,80 L264,85 L218,85 Z" />
+
+    <!-- Öğrenci Yemekhanesi (bottom-left) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.5"
+        android:pathData="M32,150 L132,150 C136.4,150 140,153.6 140,158 L140,206 C140,210.4 136.4,214 132,214 L32,214 C27.6,214 24,210.4 24,206 L24,158 C24,153.6 27.6,150 32,150 Z" />
+    <path
+        android:fillColor="#F7EBEC"
+        android:pathData="M34,160 L130,160 L130,174 L34,174 Z" />
+    <path
+        android:fillColor="#E1BEBF"
+        android:pathData="M34,182 L100,182 L100,188 L34,188 Z" />
+
+    <!-- Dashed active route from library to central desk -->
+    <path
+        android:strokeColor="#8C0025"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M96,92 C126,110 148,126 174,126 C204,126 234,126 266,144" />
+
+    <!-- Secondary Emerald Pin (Danışma - top-left) -->
+    <path
+        android:fillColor="#97F4D9"
+        android:fillAlpha="0.65"
+        android:pathData="M88,68 A18,18 0 1,1 87.99,68 Z" />
+    <path
+        android:fillColor="#006B57"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.5"
+        android:pathData="M88,58 C96.8,58 104,65.2 104,74 C104,84 88,98 88,98 C88,98 72,84 72,74 C72,65.2 79.2,58 88,58 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M88,68 A5.5,5.5 0 1,1 87.99,68 Z" />
+
+    <!-- Secondary Amber Pin (Danışma Noktası - bottom-right) -->
+    <path
+        android:fillColor="#FFDCC3"
+        android:fillAlpha="0.8"
+        android:pathData="M276,146 A18,18 0 1,1 275.99,146 Z" />
+    <path
+        android:fillColor="#D97707"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.5"
+        android:pathData="M276,134 C284.8,134 292,141.2 292,150 C292,160 276,174 276,174 C276,174 260,160 260,150 C260,141.2 267.2,134 276,134 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M276,144 A5.5,5.5 0 1,1 275.99,144 Z" />
+
+    <!-- Central Hero MAUN Crimson Campus Pin -->
+    <!-- Pulsing halo -->
+    <path
+        android:fillColor="#FEDADA"
+        android:fillAlpha="0.8"
+        android:pathData="M174,106 A30,30 0 1,1 173.99,106 Z" />
+    <path
+        android:fillColor="#8C0025"
+        android:fillAlpha="0.18"
+        android:pathData="M174,116 A20,20 0 1,1 173.99,116 Z" />
+
+    <!-- Hero Pin Tear-drop -->
+    <path
+        android:fillColor="#8C0025"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:pathData="M174,48 C191.7,48 206,62.3 206,80 C206,102 174,132 174,132 C174,132 142,102 142,80 C142,62.3 156.3,48 174,48 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M174,68 A12,12 0 1,1 173.99,68 Z" />
+    <path
+        android:fillColor="#8C0025"
+        android:pathData="M174,74 A6,6 0 1,1 173.99,74 Z" />
+
+    <!-- Floating Bottom Pill Card ("Merkezi Kütüphane Danışma") -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.5"
+        android:pathData="M108,184 L252,184 C260.8,184 268,191.2 268,200 C268,208.8 260.8,216 252,216 L108,216 C99.2,216 92,208.8 92,200 C92,191.2 99.2,184 108,184 Z" />
+    <path
+        android:fillColor="#8C0025"
+        android:pathData="M112,194 A6,6 0 1,1 111.99,194 Z" />
+    <path
+        android:fillColor="#201A1B"
+        android:pathData="M126,195 L208,195 L208,200 L126,200 Z" />
+    <path
+        android:fillColor="#8D7071"
+        android:fillAlpha="0.6"
+        android:pathData="M126,204 L182,204 L182,207.5 L126,207.5 Z" />
+    <path
+        android:fillColor="#97F4D9"
+        android:pathData="M222,192 L252,192 C256.4,192 260,195.6 260,200 C260,204.4 256.4,208 252,208 L222,208 C217.6,208 214,204.4 214,200 C214,195.6 217.6,192 222,192 Z" />
+    <path
+        android:fillColor="#00382C"
+        android:pathData="M224,198.5 L250,198.5 L250,201.5 L224,201.5 Z" />
+
+</vector>

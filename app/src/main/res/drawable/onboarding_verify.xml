@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp"
+    android:height="240dp"
+    android:viewportWidth="360"
+    android:viewportHeight="240">
+
+    <!-- Warm surface backdrop -->
+    <path
+        android:fillColor="#FDF1F2"
+        android:pathData="M0,0 L360,0 L360,240 L0,240 Z" />
+
+    <!-- Soft decorative blobs -->
+    <path
+        android:fillColor="#97F4D9"
+        android:fillAlpha="0.45"
+        android:pathData="M48,54 C48,26 88,16 116,38 C144,60 132,102 98,110 C64,118 48,82 48,54 Z" />
+    <path
+        android:fillColor="#FEDADA"
+        android:fillAlpha="0.6"
+        android:pathData="M244,128 C272,112 318,124 324,160 C330,196 292,224 256,214 C220,204 216,144 244,128 Z" />
+
+    <!-- Baseline -->
+    <path
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.5"
+        android:pathData="M36,204 L324,204" />
+
+    <!-- Main Privacy Verification Card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.5"
+        android:pathData="M62,46 L264,46 C271.7,46 278,52.3 278,60 L278,180 C278,187.7 271.7,194 264,194 L62,194 C54.3,194 48,187.7 48,180 L48,60 C48,52.3 54.3,46 62,46 Z" />
+
+    <!-- Card header bar -->
+    <path
+        android:fillColor="#F7EBEC"
+        android:pathData="M48,60 C48,52.3 54.3,46 62,46 L264,46 C271.7,46 278,52.3 278,60 L278,80 L48,80 Z" />
+    <path
+        android:fillColor="#8C0025"
+        android:pathData="M68,60 A5,5 0 1,1 67.99,60 Z" />
+    <path
+        android:fillColor="#201A1B"
+        android:fillAlpha="0.7"
+        android:pathData="M82,61 L164,61 L164,66 L82,66 Z" />
+
+    <!-- Secret Question Box -->
+    <path
+        android:fillColor="#FDF1F2"
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.2"
+        android:pathData="M72,94 L214,94 C218.4,94 222,97.6 222,102 L222,130 C222,134.4 218.4,138 214,138 L72,138 C67.6,138 64,134.4 64,130 L64,102 C64,97.6 67.6,94 72,94 Z" />
+    <path
+        android:fillColor="#8C0025"
+        android:pathData="M76,106 L142,106 L142,110 L76,110 Z" />
+    <path
+        android:fillColor="#594141"
+        android:fillAlpha="0.65"
+        android:pathData="M76,118 L194,118 L194,122 L76,122 Z" />
+
+    <!-- Masked Phone / Privacy Pill -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.2"
+        android:pathData="M72,150 L214,150 C218.4,150 222,153.6 222,158 L222,174 C222,178.4 218.4,182 214,182 L72,182 C67.6,182 64,178.4 64,174 L64,158 C64,153.6 67.6,150 72,150 Z" />
+    <!-- Privacy dots -->
+    <path
+        android:fillColor="#8D7071"
+        android:pathData="M82,163 A3,3 0 1,1 81.99,163 Z M94,163 A3,3 0 1,1 93.99,163 Z M106,163 A3,3 0 1,1 105.99,163 Z M118,163 A3,3 0 1,1 117.99,163 Z M130,163 A3,3 0 1,1 129.99,163 Z" />
+    <!-- Verified pill inside row -->
+    <path
+        android:fillColor="#97F4D9"
+        android:pathData="M156,158 L208,158 C211.3,158 214,160.7 214,164 L214,168 C214,171.3 211.3,174 208,174 L156,174 C152.7,174 150,171.3 150,168 L150,164 C150,160.7 152.7,158 156,158 Z" />
+    <path
+        android:fillColor="#00382C"
+        android:pathData="M162,164.5 L202,164.5 L202,167.5 L162,167.5 Z" />
+
+    <!-- Prominent Emerald Security Shield (overlapping right) -->
+    <path
+        android:fillColor="#006B57"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:pathData="M262,62 L308,80 L308,122 C308,154 288,178 262,190 C236,178 216,154 216,122 L216,80 Z" />
+    <!-- Inner shield sheen -->
+    <path
+        android:fillColor="#97F4D9"
+        android:fillAlpha="0.24"
+        android:pathData="M262,74 L298,88 L298,121 C298,147 282,167 262,177 Z" />
+    <!-- Crisp white checkmark -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M244,124 L257,137 L283,109" />
+
+    <!-- Small Floating Crimson Lock Badge (top-left) -->
+    <path
+        android:fillColor="#8C0025"
+        android:pathData="M48,26 A18,18 0 1,1 47.99,26 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:pathData="M43,41 L43,37 C43,34.2 45.2,32 48,32 C50.8,32 53,34.2 53,37 L53,41" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41,41 L55,41 C56.1,41 57,41.9 57,43 L57,51 C57,52.1 56.1,53 55,53 L41,53 C39.9,53 39,52.1 39,51 L39,43 C39,41.9 39.9,41 41,41 Z" />
+    <path
+        android:fillColor="#8C0025"
+        android:pathData="M48,45 A2,2 0 1,1 47.99,45 Z" />
+
+</vector>

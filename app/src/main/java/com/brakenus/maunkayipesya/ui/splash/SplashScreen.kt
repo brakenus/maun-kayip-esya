@@ -1,31 +1,35 @@
 package com.brakenus.maunkayipesya.ui.splash
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,137 +38,170 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brakenus.maunkayipesya.R
-import com.brakenus.maunkayipesya.ui.theme.MaunCrimson
-import com.brakenus.maunkayipesya.ui.theme.MaunCrimsonDark
+import com.brakenus.maunkayipesya.ui.theme.LatoFontFamily
 import com.brakenus.maunkayipesya.ui.theme.MaunKayipEsyaTheme
+import com.brakenus.maunkayipesya.ui.theme.MaunMonoSmall
+import com.brakenus.maunkayipesya.ui.theme.MaunPrimary
+import com.brakenus.maunkayipesya.ui.theme.MaunPrimaryContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunSurface
+import com.brakenus.maunkayipesya.ui.theme.SoraFontFamily
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
- * Kırmızı-beyaz kurumsal temalı MAUN Kayıp Eşya açılış ekranı.
+ * Compact Campus UI — MAUN Kayıp Eşya açılış ekranı.
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
+    val progress = remember { Animatable(0.22f) }
+
     LaunchedEffect(Unit) {
+        launch {
+            val ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+            progress.animateTo(
+                targetValue = 0.78f,
+                animationSpec = tween(durationMillis = 935, easing = ease)
+            )
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 765, easing = ease)
+            )
+        }
         delay(1800)
         onFinished()
     }
 
-    val gradient = Brush.verticalGradient(
-        colors = listOf(MaunCrimsonDark, MaunCrimson, Color(0xFF4A0612))
-    )
-
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(gradient)
+            .background(MaunPrimaryContainer)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Canvas(
+        // Üst kurumsal rozet (alt bilgi ile simetrik yükseklik)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(170.dp)
-                .align(Alignment.BottomCenter)
+                .height(56.dp),
+            contentAlignment = Alignment.Center
         ) {
-            val buildingColor = Color.Black.copy(alpha = 0.22f)
-            val windowColor = Color.White.copy(alpha = 0.14f)
-            val w = size.width
-            val h = size.height
+            Surface(
+                shape = CircleShape,
+                color = MaunPrimary
+            ) {
+                Text(
+                    text = "Muş Alparslan Üniversitesi",
+                    fontFamily = LatoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    letterSpacing = 0.2.sp,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+        }
 
-            drawRect(
-                color = buildingColor,
-                topLeft = Offset(w * 0.06f, h * 0.42f),
-                size = Size(w * 0.28f, h * 0.58f)
-            )
-            drawRect(
-                color = buildingColor,
-                topLeft = Offset(w * 0.36f, h * 0.22f),
-                size = Size(w * 0.32f, h * 0.78f)
-            )
-            drawRect(
-                color = buildingColor,
-                topLeft = Offset(w * 0.70f, h * 0.36f),
-                size = Size(w * 0.24f, h * 0.64f)
-            )
-            for (row in 0..2) {
-                for (col in 0..3) {
-                    drawRect(
-                        color = windowColor,
-                        topLeft = Offset(w * (0.40f + col * 0.065f), h * (0.30f + row * 0.14f)),
-                        size = Size(w * 0.038f, h * 0.07f)
+        // Merkezlenmiş logo kartı ve tipografi
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(152.dp)
+                    .border(
+                        width = 4.dp,
+                        color = Color.White.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(26.dp)
+                    )
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier.size(144.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaunSurface,
+                    shadowElevation = 8.dp
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.maun_app_logo),
+                        contentDescription = "MAUN Kayıp Eşya Logosu",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(22.dp))
+                            .graphicsLayer(scaleX = 1.05f, scaleY = 1.05f)
                     )
                 }
             }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "MAUN",
+                    fontFamily = SoraFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 36.sp,
+                    lineHeight = 42.sp,
+                    letterSpacing = (-0.5).sp,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "Kayıp Eşya",
+                    fontFamily = SoraFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp,
+                    letterSpacing = (-0.2).sp,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
 
+        // Animasyonlu yükleme çubuğu ve sürüm bilgisi
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 32.dp),
+                .fillMaxWidth()
+                .height(56.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
         ) {
-            Surface(
-                modifier = Modifier.size(116.dp),
-                shape = RoundedCornerShape(28.dp),
-                color = Color.White,
-                shadowElevation = 10.dp
+            Box(
+                modifier = Modifier
+                    .width(192.dp)
+                    .height(8.dp)
+                    .clip(CircleShape)
+                    .background(MaunPrimary)
+                    .padding(2.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.maun_app_logo),
-                    contentDescription = "MAUN Kayıp Eşya Logosu",
-                    contentScale = ContentScale.Crop,
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .fillMaxHeight()
+                        .fillMaxWidth(progress.value.coerceIn(0.1f, 1f))
+                        .clip(CircleShape)
+                        .background(MaunSurface)
                 )
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
-
             Text(
-                text = "MAUN",
-                color = Color.White,
-                fontSize = 36.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.5.sp
-            )
-
-            Text(
-                text = "Kayıp Eşya",
-                color = Color.White.copy(alpha = 0.92f),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = "Kampüs'te kaybolan eşyalar,\nöğrencilerle yeniden buluşuyor.",
-                color = Color.White.copy(alpha = 0.78f),
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                lineHeight = 19.sp
-            )
-
-            Spacer(modifier = Modifier.height(34.dp))
-
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .width(148.dp)
-                    .height(4.dp),
-                color = Color.White,
-                trackColor = Color.White.copy(alpha = 0.25f)
+                text = "v0.5.0 • MAUN Kampüs Ağı",
+                style = MaunMonoSmall,
+                color = Color.White.copy(alpha = 0.80f),
+                textAlign = TextAlign.Center
             )
         }
-
-        Text(
-            text = "v0.2.0 • Muş Alparslan Üniversitesi",
-            color = Color.White.copy(alpha = 0.65f),
-            fontSize = 11.sp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 24.dp)
-        )
     }
 }
 

@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp"
+    android:height="240dp"
+    android:viewportWidth="360"
+    android:viewportHeight="240">
+
+    <!-- Warm surface backdrop -->
+    <path
+        android:fillColor="#FDF1F2"
+        android:pathData="M0,0 L360,0 L360,240 L0,240 Z" />
+
+    <!-- Soft decorative organic blobs -->
+    <path
+        android:fillColor="#FEDADA"
+        android:fillAlpha="0.55"
+        android:pathData="M34,42 C34,18 66,8 92,24 C118,40 120,76 96,94 C72,112 34,94 34,42 Z" />
+    <path
+        android:fillColor="#97F4D9"
+        android:fillAlpha="0.45"
+        android:pathData="M276,136 C298,120 336,132 342,162 C348,192 318,224 286,216 C254,208 254,152 276,136 Z" />
+    <path
+        android:fillColor="#FFDCC3"
+        android:fillAlpha="0.5"
+        android:pathData="M274,28 C294,16 322,28 320,52 C318,76 286,86 270,70 C254,54 254,40 274,28 Z" />
+
+    <!-- Subtle campus baseline -->
+    <path
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.5"
+        android:pathData="M36,198 L324,198" />
+
+    <!-- Back stacked card (left) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.5"
+        android:pathData="M62,56 L176,56 C182.6,56 188,61.4 188,68 L188,166 C188,172.6 182.6,178 176,178 L62,178 C55.4,178 50,172.6 50,166 L50,68 C50,61.4 55.4,56 62,56 Z" />
+
+    <!-- Card thumbnail area -->
+    <path
+        android:fillColor="#F7EBEC"
+        android:pathData="M62,68 L176,68 C177.1,68 178,68.9 178,70 L178,120 C178,121.1 177.1,122 176,122 L62,122 C60.9,122 60,121.1 60,120 L60,70 C60,68.9 60.9,68 62,68 Z" />
+
+    <!-- Student ID card motif inside thumbnail -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.2"
+        android:pathData="M86,78 L152,78 C155.3,78 158,80.7 158,84 L158,110 C158,113.3 155.3,116 152,116 L86,116 C82.7,116 80,113.3 80,110 L80,84 C80,80.7 82.7,78 86,78 Z" />
+    <path
+        android:fillColor="#8C0025"
+        android:pathData="M80,84 C80,80.7 82.7,78 86,78 L152,78 C155.3,78 158,80.7 158,84 L158,87 L80,87 Z" />
+    <!-- ID avatar square -->
+    <path
+        android:fillColor="#FEDADA"
+        android:pathData="M88,92 L104,92 L104,110 L88,110 Z" />
+    <path
+        android:fillColor="#8C0025"
+        android:pathData="M96,95 C98.2,95 100,96.8 100,99 C100,101.2 98.2,103 96,103 C93.8,103 92,101.2 92,99 C92,96.8 93.8,95 96,95 Z" />
+    <path
+        android:fillColor="#8C0025"
+        android:pathData="M90,110 C90,106.5 92.7,104.5 96,104.5 C99.3,104.5 102,106.5 102,110 Z" />
+    <!-- ID text bars -->
+    <path
+        android:fillColor="#201A1B"
+        android:fillAlpha="0.7"
+        android:pathData="M111,94 L148,94 L148,98 L111,98 Z" />
+    <path
+        android:fillColor="#8D7071"
+        android:fillAlpha="0.55"
+        android:pathData="M111,102 L138,102 L138,105 L111,105 Z" />
+
+    <!-- Status pill on card (Bulundu - blue) -->
+    <path
+        android:fillColor="#DBEAFE"
+        android:pathData="M68,132 L114,132 C117.3,132 120,134.7 120,138 C120,141.3 117.3,144 114,144 L68,144 C64.7,144 62,141.3 62,138 C62,134.7 64.7,132 68,132 Z" />
+    <path
+        android:fillColor="#1D4ED8"
+        android:pathData="M72,136.5 L110,136.5 L110,139.5 L72,139.5 Z" />
+
+    <!-- Card text lines -->
+    <path
+        android:fillColor="#201A1B"
+        android:pathData="M62,152 L148,152 L148,157 L62,157 Z" />
+    <path
+        android:fillColor="#8D7071"
+        android:fillAlpha="0.55"
+        android:pathData="M62,163 L124,163 L124,167 L62,167 Z" />
+
+    <!-- Secondary floating mini card (right) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E1BEBF"
+        android:strokeWidth="1.5"
+        android:pathData="M214,44 L304,44 C309.5,44 314,48.5 314,54 L314,116 C314,121.5 309.5,126 304,126 L214,126 C208.5,126 204,121.5 204,116 L204,54 C204,48.5 208.5,44 214,44 Z" />
+    <!-- Emerald badge pill -->
+    <path
+        android:fillColor="#97F4D9"
+        android:pathData="M222,56 L268,56 C271.3,56 274,58.7 274,62 C274,65.3 271.3,68 268,68 L222,68 C218.7,68 216,65.3 216,62 C216,58.7 218.7,56 222,56 Z" />
+    <path
+        android:fillColor="#00382C"
+        android:pathData="M226,60.5 L264,60.5 L264,63.5 L226,63.5 Z" />
+    <path
+        android:fillColor="#201A1B"
+        android:pathData="M216,78 L296,78 L296,83 L216,83 Z" />
+    <path
+        android:fillColor="#8D7071"
+        android:fillAlpha="0.55"
+        android:pathData="M216,90 L276,90 L276,94 L216,94 Z" />
+    <!-- Amber pill -->
+    <path
+        android:fillColor="#FFDCC3"
+        android:pathData="M222,102 L262,102 C265.3,102 268,104.7 268,108 C268,111.3 265.3,114 262,114 L222,114 C218.7,114 216,111.3 216,108 C216,104.7 218.7,102 222,102 Z" />
+    <path
+        android:fillColor="#4D2600"
+        android:pathData="M226,106.5 L258,106.5 L258,109.5 L226,109.5 Z" />
+
+    <!-- Prominent MAUN Crimson Magnifying Glass -->
+    <!-- Handle -->
+    <path
+        android:strokeColor="#620017"
+        android:strokeWidth="12"
+        android:strokeLineCap="round"
+        android:pathData="M242,158 L280,196" />
+    <path
+        android:strokeColor="#8C0025"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:pathData="M242,158 L280,196" />
+
+    <!-- Outer lens ring -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.92"
+        android:strokeColor="#8C0025"
+        android:strokeWidth="8"
+        android:pathData="M206,88 A44,44 0 1,1 205.99,88 Z" />
+
+    <!-- Lens reflection arc -->
+    <path
+        android:strokeColor="#FEDADA"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M180,116 C183,104 192,97 204,96" />
+
+    <!-- Checkmark / Found sparkle inside lens -->
+    <path
+        android:fillColor="#97F4D9"
+        android:pathData="M206,110 A22,22 0 1,1 205.99,110 Z" />
+    <path
+        android:strokeColor="#006B57"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M196,132 L203,139 L217,124" />
+
+    <!-- Top floating search filter pill -->
+    <path
+        android:fillColor="#8C0025"
+        android:pathData="M96,24 L182,24 C188.6,24 194,29.4 194,36 C194,42.6 188.6,48 182,48 L96,48 C89.4,48 84,42.6 84,36 C84,29.4 89.4,24 96,24 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M104,34 L156,34 L156,38 L104,38 Z" />
+    <path
+        android:fillColor="#FEDADA"
+        android:pathData="M174,31 A5,5 0 1,1 173.99,31 Z" />
+
+</vector>

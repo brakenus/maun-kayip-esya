@@ -3,6 +3,7 @@ package com.brakenus.maunkayipesya.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +34,7 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -54,11 +55,19 @@ import androidx.compose.ui.unit.sp
 import com.brakenus.maunkayipesya.data.rememberSavedItemPhoto
 import com.brakenus.maunkayipesya.model.ItemStatus
 import com.brakenus.maunkayipesya.model.LostItem
-import com.brakenus.maunkayipesya.ui.theme.MaunBorder
-import com.brakenus.maunkayipesya.ui.theme.MaunCrimson
-import com.brakenus.maunkayipesya.ui.theme.MaunRoseSoft
+import com.brakenus.maunkayipesya.ui.theme.LatoFontFamily
+import com.brakenus.maunkayipesya.ui.theme.MaunOnSecondaryContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunOnTertiaryContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunOutlineVariant
+import com.brakenus.maunkayipesya.ui.theme.MaunPrimaryContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunSecondaryContainer
+import com.brakenus.maunkayipesya.ui.theme.MaunSurface
+import com.brakenus.maunkayipesya.ui.theme.MaunSurfaceLow
+import com.brakenus.maunkayipesya.ui.theme.MaunTertiaryContainer
 import com.brakenus.maunkayipesya.ui.theme.MaunTextDark
 import com.brakenus.maunkayipesya.ui.theme.MaunTextMuted
+import com.brakenus.maunkayipesya.ui.theme.SoraFontFamily
+import com.brakenus.maunkayipesya.ui.theme.SplineMonoFontFamily
 import com.brakenus.maunkayipesya.ui.theme.StatusDeliveredBg
 import com.brakenus.maunkayipesya.ui.theme.StatusDeliveredText
 import com.brakenus.maunkayipesya.ui.theme.StatusFoundBg
@@ -67,6 +76,10 @@ import com.brakenus.maunkayipesya.ui.theme.StatusLostBg
 import com.brakenus.maunkayipesya.ui.theme.StatusLostText
 import com.brakenus.maunkayipesya.ui.theme.StatusSecurityBg
 import com.brakenus.maunkayipesya.ui.theme.StatusSecurityText
+
+private val CardShape = RoundedCornerShape(12.dp)
+private val PillShape = RoundedCornerShape(999.dp)
+private val BadgeSmallShape = RoundedCornerShape(6.dp)
 
 fun categoryIcon(category: String): ImageVector = when {
     category.contains("Kimlik", ignoreCase = true) || category.contains("Kart", ignoreCase = true) ->
@@ -96,15 +109,19 @@ fun StatusBadge(status: ItemStatus, modifier: Modifier = Modifier) {
     val (bg, fg) = statusColors(status)
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = PillShape,
         color = bg
     ) {
         Text(
             text = status.label,
             color = fg,
+            fontFamily = LatoFontFamily,
             fontSize = 11.sp,
+            lineHeight = 14.sp,
+            letterSpacing = 0.2.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }
@@ -120,7 +137,7 @@ fun StatusFilterRow(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         PillFilterChip(
             label = "Tümü (${items.size})",
@@ -148,19 +165,23 @@ private fun PillFilterChip(
 ) {
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(PillShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) MaunCrimson else Color.White,
-        border = if (selected) null else BorderStroke(1.dp, MaunBorder),
-        shadowElevation = if (selected) 2.dp else 0.dp
+        shape = PillShape,
+        color = if (selected) MaunPrimaryContainer else MaunSurface,
+        border = if (selected) null else BorderStroke(1.dp, MaunOutlineVariant),
+        shadowElevation = 0.dp
     ) {
         Text(
             text = label,
             color = if (selected) Color.White else MaunTextDark,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            fontFamily = LatoFontFamily,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.1.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         )
     }
 }
@@ -169,15 +190,19 @@ private fun PillFilterChip(
 fun OwnerBadge(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = MaunCrimson
+        shape = PillShape,
+        color = MaunPrimaryContainer
     ) {
         Text(
             text = "İlanım",
             color = Color.White,
-            fontSize = 10.sp,
+            fontFamily = LatoFontFamily,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            letterSpacing = 0.2.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }
@@ -189,25 +214,59 @@ fun SecurityUnitBadge(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = StatusSecurityBg
+        shape = BadgeSmallShape,
+        color = MaunSecondaryContainer
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
-                imageVector = Icons.Rounded.Security,
+                imageVector = Icons.Rounded.VerifiedUser,
                 contentDescription = null,
-                tint = StatusSecurityText,
-                modifier = Modifier.size(11.dp)
+                tint = MaunOnSecondaryContainer,
+                modifier = Modifier.size(12.dp)
             )
             Text(
                 text = securityUnit,
+                fontFamily = LatoFontFamily,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.2.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaunOnSecondaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun PendingSyncPill(compact: Boolean = false) {
+    Surface(
+        shape = BadgeSmallShape,
+        color = MaunTertiaryContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CloudUpload,
+                contentDescription = null,
+                tint = MaunOnTertiaryContainer,
+                modifier = Modifier.size(11.dp)
+            )
+            Text(
+                text = if (compact) "Senkron Bekliyor" else "Senkronizasyon Bekliyor",
+                fontFamily = LatoFontFamily,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = StatusSecurityText,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaunOnTertiaryContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -227,27 +286,29 @@ fun LostItemCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .alpha(if (isArchived) 0.76f else 1f)
+            .alpha(if (isArchived) 0.78f else 1f)
+            .clip(CardShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = CardShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (isArchived) Color(0xFFFDFDFE) else Color.White
+            containerColor = if (isArchived) MaunSurfaceLow else MaunSurface
         ),
-        border = if (isArchived) BorderStroke(1.dp, MaunBorder) else null,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isArchived) 0.dp else 2.dp)
+        border = BorderStroke(1.dp, MaunOutlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val photoBitmap = rememberSavedItemPhoto(item.photoPath, item.photoUrl)
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaunRoseSoft.copy(alpha = 0.7f)),
+                    .size(68.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaunSurfaceLow)
+                    .border(1.dp, MaunOutlineVariant, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 if (photoBitmap != null) {
@@ -263,7 +324,7 @@ fun LostItemCard(
                             .padding(4.dp)
                             .size(18.dp),
                         shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.58f)
+                        color = Color.Black.copy(alpha = 0.56f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -278,13 +339,13 @@ fun LostItemCard(
                     Icon(
                         imageVector = categoryIcon(item.category),
                         contentDescription = item.category,
-                        tint = MaunCrimson,
-                        modifier = Modifier.size(28.dp)
+                        tint = MaunPrimaryContainer,
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -294,8 +355,11 @@ fun LostItemCard(
                 ) {
                     Text(
                         text = item.title,
+                        fontFamily = SoraFontFamily,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
+                        lineHeight = 20.sp,
+                        letterSpacing = (-0.1).sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaunTextDark,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -306,29 +370,56 @@ fun LostItemCard(
                     StatusBadge(status = item.status)
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(3.dp))
 
-                Text(
-                    text = "${item.locationScope.label} • ${item.locationDetail}",
-                    fontSize = 12.sp,
-                    color = MaunTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Icon(
-                        imageVector = Icons.Rounded.Schedule,
+                        imageVector = Icons.Rounded.LocationOn,
                         contentDescription = null,
                         tint = MaunTextMuted,
                         modifier = Modifier.size(13.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "${item.createdAt} • ${item.category}",
+                        text = "${item.locationScope.label} • ${item.locationDetail}",
+                        fontFamily = LatoFontFamily,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = MaunTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Schedule,
+                        contentDescription = null,
+                        tint = MaunTextMuted,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = item.createdAt,
+                        fontFamily = SplineMonoFontFamily,
                         fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaunTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "• ${item.category}",
+                        fontFamily = LatoFontFamily,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
                         color = MaunTextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -349,29 +440,7 @@ fun LostItemCard(
                             SecurityUnitBadge(securityUnit = item.securityUnit)
                         }
                         if (item.pendingSync) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFFEF3C7)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CloudUpload,
-                                        contentDescription = null,
-                                        tint = Color(0xFFB45309),
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = "Senkronizasyon Bekliyor",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFB45309)
-                                    )
-                                }
-                            }
+                            PendingSyncPill(compact = false)
                         }
                     }
                 }
@@ -393,21 +462,22 @@ fun LostItemGridCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .alpha(if (isArchived) 0.76f else 1f)
+            .alpha(if (isArchived) 0.78f else 1f)
+            .clip(CardShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = CardShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (isArchived) Color(0xFFFDFDFE) else Color.White
+            containerColor = if (isArchived) MaunSurfaceLow else MaunSurface
         ),
-        border = if (isArchived) BorderStroke(1.dp, MaunBorder) else null,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isArchived) 0.dp else 2.dp)
+        border = BorderStroke(1.dp, MaunOutlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp)
-                    .background(MaunRoseSoft.copy(alpha = 0.65f)),
+                    .height(112.dp)
+                    .background(MaunSurfaceLow),
                 contentAlignment = Alignment.Center
             ) {
                 if (photoBitmap != null) {
@@ -442,14 +512,15 @@ fun LostItemGridCard(
                         Icon(
                             imageVector = categoryIcon(item.category),
                             contentDescription = item.category,
-                            tint = MaunCrimson,
-                            modifier = Modifier.size(34.dp)
+                            tint = MaunPrimaryContainer,
+                            modifier = Modifier.size(30.dp)
                         )
                         Text(
                             text = item.category,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaunCrimson.copy(alpha = 0.8f),
+                            fontFamily = LatoFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaunPrimaryContainer.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -476,17 +547,19 @@ fun LostItemGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = item.title,
+                    fontFamily = SoraFontFamily,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
+                    lineHeight = 19.sp,
+                    letterSpacing = (-0.1).sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaunTextDark,
                     maxLines = 2,
                     minLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    lineHeight = 18.sp
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 Row(
@@ -501,7 +574,9 @@ fun LostItemGridCard(
                     )
                     Text(
                         text = item.locationDetail,
-                        fontSize = 11.sp,
+                        fontFamily = LatoFontFamily,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
                         color = MaunTextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -513,50 +588,19 @@ fun LostItemGridCard(
                 }
 
                 if (item.pendingSync) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFFEF3C7)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloudUpload,
-                                contentDescription = null,
-                                tint = Color(0xFFB45309),
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = "Senkron Bekliyor",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFB45309),
-                                maxLines = 1
-                            )
-                        }
-                    }
+                    PendingSyncPill(compact = true)
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Schedule,
-                        contentDescription = null,
-                        tint = MaunTextMuted,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = item.createdAt,
-                        fontSize = 10.sp,
-                        color = MaunTextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = item.createdAt,
+                    fontFamily = SplineMonoFontFamily,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaunTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -573,18 +617,20 @@ fun ActiveShowcaseCard(
 
     Card(
         modifier = modifier
-            .width(236.dp)
+            .width(220.dp)
+            .clip(CardShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = CardShape,
+        colors = CardDefaults.cardColors(containerColor = MaunSurface),
+        border = BorderStroke(1.dp, MaunOutlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(118.dp)
-                    .background(MaunRoseSoft.copy(alpha = 0.65f)),
+                    .height(112.dp)
+                    .background(MaunSurfaceLow),
                 contentAlignment = Alignment.Center
             ) {
                 if (photoBitmap != null) {
@@ -615,8 +661,8 @@ fun ActiveShowcaseCard(
                     Icon(
                         imageVector = categoryIcon(item.category),
                         contentDescription = item.category,
-                        tint = MaunCrimson,
-                        modifier = Modifier.size(36.dp)
+                        tint = MaunPrimaryContainer,
+                        modifier = Modifier.size(32.dp)
                     )
                 }
 
@@ -639,48 +685,56 @@ fun ActiveShowcaseCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = item.title,
+                    fontFamily = SoraFontFamily,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+                    lineHeight = 20.sp,
+                    letterSpacing = (-0.1).sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaunTextDark,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Text(
-                    text = "${item.locationScope.label} • ${item.locationDetail}",
-                    fontSize = 12.sp,
-                    color = MaunTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (item.securityUnit.isNotBlank()) {
-                    SecurityUnitBadge(securityUnit = item.securityUnit)
-                }
-
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Schedule,
+                        imageVector = Icons.Rounded.LocationOn,
                         contentDescription = null,
                         tint = MaunTextMuted,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "${item.createdAt} • ${item.category}",
-                        fontSize = 11.sp,
+                        text = "${item.locationScope.label} • ${item.locationDetail}",
+                        fontFamily = LatoFontFamily,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
                         color = MaunTextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                if (item.securityUnit.isNotBlank()) {
+                    SecurityUnitBadge(securityUnit = item.securityUnit)
+                }
+
+                Text(
+                    text = item.createdAt,
+                    fontFamily = SplineMonoFontFamily,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaunTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

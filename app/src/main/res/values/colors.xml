@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="maun_crimson">#9E1329</color>
+    <color name="maun_crimson">#8C0025</color>
+    <color name="maun_primary">#620017</color>
+    <color name="maun_primary_container">#8C0025</color>
+    <color name="maun_background">#FFF8F7</color>
+    <color name="maun_surface">#FFFFFF</color>
+    <color name="maun_outline_variant">#E1BEBF</color>
 </resources>
