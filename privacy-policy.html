@@ -101,7 +101,7 @@
 
   <main>
     <div class="card">
-      <span class="badge">Paket Adı: com.brakenus.maunkayipesya • Son Güncelleme: 2 Aralık 2026</span>
+      <span class="badge">Paket Adı: com.brakenus.maunkayipesya • Sürüm: 0.3.0 • Son Güncelleme: 9 Aralık 2026</span>
 
       <p>
         <strong>MAUN Kayıp Eşya</strong>, Muş Alparslan Üniversitesi (MAUN) öğrencileri, akademik/idari personeli ve kampüs danışma birimleri için geliştirilmiş <strong>tamamen ücretsiz, reklamsız ve kâr amacı gütmeyen</strong> bir kayıp ve bulunan eşya takip uygulamasıdır. Bu gizlilik politikası, uygulamayı kullandığınızda verilerinizin nasıl işlendiğini ve korunduğunu açıklar.
@@ -110,8 +110,9 @@
       <h2>1. İşlenen ve Saklanan Veriler</h2>
       <p>Uygulamanın temel işlevlerini yerine getirebilmesi için yalnızca kullanıcının kendi isteğiyle girdiği aşağıdaki bilgiler kullanılır:</p>
       <ul>
-        <li><strong>Hesap / Profil Bilgileri:</strong> Ad Soyad, üniversite e-posta adresi ve kampüs rolü (Öğrenci, Personel veya Danışma).</li>
-        <li><strong>İlan Bilgileri:</strong> Kayıp veya bulunan eşyanın başlığı, kategorisi, kampüs içi/dışı konum açıklaması, kısa açıklama, tarih bilgisi ve sahiplik doğrulama sorusu.</li>
+        <li><strong>Hesap / Profil Bilgileri:</strong> Ad Soyad, üniversite e-posta adresi, kampüs rolü (Öğrenci, Personel veya Danışma) ve tuzlanmış SHA-256 parola özeti (parolalar hiçbir zaman düz metin saklanmaz).</li>
+        <li><strong>İlan ve Sahiplik Talebi Bilgileri:</strong> Kayıp veya bulunan eşyanın başlığı, kategorisi, kampüs içi/dışı konum açıklaması, kısa açıklama, tarih bilgisi, sahiplik doğrulama sorusu ve gönderilen sahiplik talepleri.</li>
+        <li><strong>Eşya Fotoğrafları (Kamera / Galeri):</strong> Kullanıcı isterse ilan oluşturma adımında kamera ile eşya fotoğrafı çekebilir veya galerisinden seçebilir. Kamera izni (<code>android.permission.CAMERA</code>) yalnızca kullanıcı "Kamerayla Çek" butonuna bastığında istenir; izin reddedilirse galeri seçimi sunulur. Çekilen veya seçilen fotoğraflar yalnızca kullanıcının kendi cihazındaki uygulama alanında saklanır ve üçüncü taraf sunuculara gönderilmez.</li>
       </ul>
       <p>
         Mevcut sürümde tüm profil ve ilan verileri <strong>yalnızca kullanıcının kendi cihazında yerel olarak</strong> saklanır. Kişisel telefon numarası, T.C. kimlik numarası veya hassas finansal veriler talep edilmez.
@@ -158,7 +159,7 @@
       </p>
 
       <div class="meta">
-        <strong>Privacy Policy Summary (English):</strong> MAUN Kayıp Eşya (<code>com.brakenus.maunkayipesya</code>) is a free, ad-free, non-profit campus lost-and-found mobile app for Muş Alparslan University. User profile details and lost/found item listings are stored locally on the user's device and are never sold or shared with advertisers or third-party trackers. Map tiles are fetched over HTTPS solely to display campus buildings without tracking user GPS location. Users can delete listings anytime in-app or uninstall the app to remove all local data.
+        <strong>Privacy Policy Summary (English):</strong> MAUN Kayıp Eşya (<code>com.brakenus.maunkayipesya</code>) is a free, ad-free, non-profit campus lost-and-found mobile app for Muş Alparslan University. User profile details (with salted SHA-256 hashed passwords), lost/found listings, ownership claims, and optional item photos captured via camera (<code>android.permission.CAMERA</code>) or picked from gallery are stored strictly locally on the user's device and are never sold or shared with advertisers or third-party trackers. Map tiles are fetched over HTTPS solely to display campus buildings without tracking user GPS location. Users can delete their own listings and attached photos anytime in-app or uninstall the app to remove all local data.
       </div>
     </div>
   </main>
