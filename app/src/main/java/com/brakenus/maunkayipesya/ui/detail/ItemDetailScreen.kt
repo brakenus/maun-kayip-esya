@@ -73,6 +73,7 @@ import java.util.Locale
 @Composable
 fun ItemDetailScreen(
     item: LostItem,
+    canManageItem: Boolean,
     onBack: () -> Unit,
     onMarkDelivered: (String) -> Unit,
     onDelete: (String) -> Unit
@@ -142,12 +143,14 @@ fun ItemDetailScreen(
                             tint = Color.White
                         )
                     }
-                    IconButton(onClick = { showDeleteDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Sil",
-                            tint = Color.White
-                        )
+                    if (canManageItem) {
+                        IconButton(onClick = { showDeleteDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Sil",
+                                tint = Color.White
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaunCrimson)
@@ -389,11 +392,7 @@ fun ItemDetailScreen(
                                 val trLocale = Locale.forLanguageTag("tr-TR")
                                 val expected = item.verificationAnswer.trim().lowercase(trLocale)
                                 val actual = userAnswer.trim().lowercase(trLocale)
-                                verificationState = if (expected.isEmpty()) {
-                                    actual.isNotEmpty()
-                                } else {
-                                    actual == expected
-                                }
+                                verificationState = expected.isNotEmpty() && actual == expected
                             },
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -45,6 +45,15 @@ object MaunPresets {
 }
 
 /**
+ * Bir sahiplik talebinin değerlendirme durumunu temsil eder.
+ */
+enum class ClaimStatus(val label: String) {
+    PENDING("Beklemede"),
+    APPROVED("Onaylandı"),
+    REJECTED("Reddedildi")
+}
+
+/**
  * Uygulamadaki temel kayıp/bulunan eşya veri modeli.
  */
 data class LostItem(
@@ -58,5 +67,25 @@ data class LostItem(
     val verificationQuestion: String,
     val verificationAnswer: String = "",
     val securityUnit: String = "",
+    val createdAt: String,
+    val photoPath: String = "",
+    val ownerEmail: String = "",
+    val ownerName: String = ""
+)
+
+/**
+ * Bir kullanıcının ilandaki eşya için gönderdiği sahiplik doğrulama talebi.
+ */
+data class ItemClaim(
+    val id: String,
+    val itemId: String,
+    val itemTitle: String,
+    val claimantEmail: String,
+    val claimantName: String,
+    val claimantRole: String,
+    val answerText: String,
+    val contactNote: String = "",
+    val isAnswerMatch: Boolean = false,
+    val status: ClaimStatus = ClaimStatus.PENDING,
     val createdAt: String
 )

@@ -17,11 +17,16 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -90,6 +95,14 @@ class MainActivity : ComponentActivity() {
                 var overlay by remember { mutableStateOf<OverlayScreen>(OverlayScreen.None) }
                 var listingsLocationFilter by remember { mutableStateOf("") }
                 var items by remember { mutableStateOf(repository.getAllItems()) }
+                val snackbarHostState = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+
+                LaunchedEffect(Unit) {
+                    repository.consumeLastError()?.let { msg ->
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                }
 
                 BackHandler(
                     enabled = !showSplash && (
@@ -136,14 +149,20 @@ class MainActivity : ComponentActivity() {
                                         )
                                     },
                                     onRegisterSubmit = { fullName, email, password, role ->
-                                        currentUser = sessionRepository.registerAndLogin(
+                                        val result = sessionRepository.registerAndLogin(
                                             fullName = fullName,
                                             email = email,
                                             password = password,
                                             role = role
                                         )
-                                        selectedTab = MainTab.HOME
-                                        null
+                                        result.fold(
+                                            onSuccess = { profile ->
+                                                currentUser = profile
+                                                selectedTab = MainTab.HOME
+                                                null
+                                            },
+                                            onFailure = { error -> error.message ?: "Kayıt başarısız." }
+                                        )
                                     }
                                 )
                             }
@@ -157,9 +176,24 @@ class MainActivity : ComponentActivity() {
                                 CreateItemScreen(
                                     onBack = { overlay = OverlayScreen.None },
                                     onSave = { newItem ->
-                                        items = repository.addItem(newItem)
-                                        overlay = OverlayScreen.None
-                                        selectedTab = MainTab.HOME
+                                        val ownedItem = newItem.copy(
+                                            ownerEmail = loggedInUser.email,
+                                            ownerName = loggedInUser.fullName
+                                        )
+                                        repository.addItem(ownedItem).fold(
+                                            onSuccess = { updatedList ->
+                                                items = updatedList
+                                                overlay = OverlayScreen.None
+                                                selectedTab = MainTab.HOME
+                                            },
+                                            onFailure = { err ->
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        err.message ?: "İlan kaydedilemedi."
+                                                    )
+                                                }
+                                            }
+                                        )
                                     }
                                 )
                             }
@@ -169,15 +203,40 @@ class MainActivity : ComponentActivity() {
                                 if (selectedItem == null) {
                                     overlay = OverlayScreen.None
                                 } else {
+                                    val isOwner = selectedItem.ownerEmail.equals(
+                                        loggedInUser.email,
+                                        ignoreCase = true
+                                    )
                                     ItemDetailScreen(
                                         item = selectedItem,
+                                        canManageItem = isOwner,
                                         onBack = { overlay = OverlayScreen.None },
                                         onMarkDelivered = { id ->
-                                            items = repository.updateStatus(id, ItemStatus.DELIVERED)
+                                            repository.updateStatus(id, ItemStatus.DELIVERED).fold(
+                                                onSuccess = { updated -> items = updated },
+                                                onFailure = { err ->
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            err.message ?: "Durum güncellenemedi."
+                                                        )
+                                                    }
+                                                }
+                                            )
                                         },
                                         onDelete = { id ->
-                                            items = repository.deleteItem(id)
-                                            overlay = OverlayScreen.None
+                                            repository.deleteItem(id, loggedInUser.email).fold(
+                                                onSuccess = { updated ->
+                                                    items = updated
+                                                    overlay = OverlayScreen.None
+                                                },
+                                                onFailure = { err ->
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            err.message ?: "İlan silinemedi."
+                                                        )
+                                                    }
+                                                }
+                                            )
                                         }
                                     )
                                 }
@@ -186,6 +245,7 @@ class MainActivity : ComponentActivity() {
                             OverlayScreen.None -> {
                                 Scaffold(
                                     containerColor = MaunBackground,
+                                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                                     bottomBar = {
                                         NavigationBar(
                                             containerColor = Color.White,
